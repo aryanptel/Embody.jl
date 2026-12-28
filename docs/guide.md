@@ -129,7 +129,7 @@ As in Simulink, the window shows the model itself, not a copy:
 - A block that uses a variable, such as `Kp`, takes a new value of it when you go back to the window, or change or run the model there.
 - **New**, **Open** and **Examples** show another model in the window. `model` then stays as it was.
 
-A block of [your own type](#your-own-calculations) must be registered with `register_block!` to be shown.
+A block of [your own type](#your-own-type-of-block) must be registered with `register_block!` to be shown.
 
 ### Files
 
@@ -161,6 +161,20 @@ end
 
 The function stays in your own Julia session or file. A model stores only its name, so
 opening a model from someone else never runs code that came with it.
+
+### Your own type of block
+
+For a model with states, build it from blocks, or write a type of block in Julia:
+
+- **From equations:** give the block its states and their rates of change, and the solver of SimulationLink does the rest.
+  See [15_new_block.jl](../examples/features/15_new_block.jl).
+- **Around a simulator with its own solver**, such as a model from another package: make a sampled block that calls it once per
+  period. The block outputs the state at each sample, and the simulator then takes a step with the inputs of that sample. See
+  [22_external_simulator.jl](../examples/features/22_external_simulator.jl), and [park_kite.jl](../examples/kite/park_kite.jl)
+  for a kite.
+
+A block around a simulator has limits. Trimming and linearising do not see the motion inside it, a run cannot go on from
+a saved state unless the block restores the simulator, and it cannot be written as C.
 
 ## Subsystems
 

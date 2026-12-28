@@ -10,6 +10,7 @@ The first public version. The interface may still change.
 - C code from sampled controllers, with software-in-the-loop (SIL) tests
 - Atmosphere, gravity, and a six degree of freedom aircraft as an example
 - Links to keyboards, joysticks, UDP, FlightGear and ArduPilot
+- Examples of a block around a simulator with its own solver, one of them a kite of SingleLineKites.jl
 
 ### Known limits
 

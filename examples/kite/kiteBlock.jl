@@ -71,3 +71,21 @@ end
 function SimulationLink.send!(::KiteBlock, kite, u, t)
     SingleLineKites.step!(kite; rel_steering = u[1][], rel_depower = u[2][], set_torque = u[3][])
 end
+
+# ---- For the editor and model files ----
+
+# The kite of a new block. A model file does not name it, so the file also works on other computers.
+const V3_KITE = joinpath(pkgdir(SingleLineKites), "data", "v3", "system_psm.yaml")
+
+register_block!(KiteBlock; category = "Your own",
+    summary = "A kite of SingleLineKites.jl, with its tether and winch",
+    settings = [
+        Setting("system_yaml", :text, V3_KITE, "The project file of the kite"; label = "Kite file"),
+        Setting("wind", :number, 15.4, "In m/s, at the reference height"; label = "Wind speed (m/s)"),
+        Setting("tether", :number, 250.0, "In metres, at the start"; label = "Tether length (m)"),
+        Setting("depower", :number, 0.3, "At the start, 0 to 1"; label = "Depower"),
+        Setting("period", :number, 0.05, "In seconds"; label = "Sample time (s)"),
+        Setting("longest", :number, 120.0, "In seconds"; label = "Longest run (s)")],
+    build = KiteBlock,
+    values = block -> (block.system_yaml, block.wind_mps, block.tether_m, block.depower,
+        block.period_s, block.longest_s))

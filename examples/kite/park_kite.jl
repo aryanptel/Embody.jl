@@ -8,8 +8,13 @@
 #
 #   julia --project=. -e "using Pkg; Pkg.instantiate()"      (once)
 #   julia --project=. -i park_kite.jl
+#
+# Then `open_editor(model)` shows the model. Set its stop time to 60 s to fly the same flight there.
 
-include("kiteBlock.jl")
+using Pkg
+Pkg.activate(@__DIR__)                                  # also when it is run from an editor
+
+@isdefined(KiteBlock) || include("kiteBlock.jl")        # once, because it registers the block
 
 const WIND_MPS = 15.4
 const TETHER_M = 250.0
@@ -18,8 +23,8 @@ const PERIOD_S = 0.05
 
 model = Model("kite")
 add!(model, "kite", KiteBlock(;
-    system_yaml = joinpath(pkgdir(SingleLineKites), "data", "v3", "system_psm.yaml"),
-    wind_mps = WIND_MPS, tether_m = TETHER_M, depower = DEPOWER, period_s = PERIOD_S))
+    system_yaml = V3_KITE, wind_mps = WIND_MPS, tether_m = TETHER_M,
+    depower = DEPOWER, period_s = PERIOD_S))
 add!(model, "depower", Constant(DEPOWER))
 connect!(model, "depower.out" => "kite.depower")
 

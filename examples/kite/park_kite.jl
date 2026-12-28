@@ -63,7 +63,7 @@ connect!(model, "acceleration_limit.out" => "torque.acceleration")
 connect!(model, "torque.out" => "kite.torque")
 
 out = simulate(model; stop = 60)
-
+open_editor(model)
 println("After 60 s:")
 println("  heading:         ", round(rad2deg(out["kite.heading"][end]); digits = 2), " degrees")
 println("  elevation:       ", round(rad2deg(out["kite.elevation"][end]); digits = 2), " degrees")

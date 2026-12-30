@@ -32,6 +32,8 @@ Julia checks it, runs it and writes the file.
 `arrange.js` gives the blocks, their ports and the wires to ELK, an existing layout library, and puts the places it finds on the
 grid. The library is loaded only when it is first needed.
 
+- The library starts from a random order of the blocks, so the page asks it for up to 8 arrangements, always the same ones. It keeps
+  the one with the fewest crossings, and the shortest wires if several have as few. After 1 s it asks for no more.
 - Wires normally find their own way, because such wires adapt better when a block is moved. The paths of the
   library are stored as `bends` only if they cross less.
 - Flipped blocks belong in a path that runs back to the left, so their wires are given to the library the other way round.

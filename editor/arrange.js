@@ -3,7 +3,7 @@
 import { html } from "./dom.js";
 import { app, edit, findBlock, place, setBends, snapshot, split } from "./model.js";
 import { allPorts, boxOf, GRID, portPosition } from "./shapes.js";
-import { bendsOf, countCrossings, pathThrough, routeAll } from "./routing.js";
+import { bendsOf, countCrossings, pathThrough, routeAll, segments } from "./routing.js";
 
 const NAME = 20;         // height of the name above or below a block
 const OPTIONS = {
@@ -49,7 +49,7 @@ function describe(doc) {
     if (back) ends.reverse();
     return [{ id: String(index), back, sources: [ends[0]], targets: [ends[1]] }];
   });
-  return { id: "diagram", layoutOptions: OPTIONS, children, edges };
+  return { id: "diagram", children, edges };
 }
 
 // The wires of the diagram as they would be drawn.
@@ -60,32 +60,60 @@ const wiresOf = doc => routeAll(doc.connections.flatMap(({ from, to, bends }) =>
   return [{ from, to, start, end, points: bends ? pathThrough(start, end, bends) : null }];
 }), doc.blocks.map(boxOf));
 
+// The library starts from a random order of the blocks, and some orders end with fewer crossings than others. So try
+// several, always the same ones, but no new one after a while in a very large diagram.
+const TRIES = 8, ENOUGH_MS = 1000;
+async function findLayouts(doc) {
+  const library = await loadLibrary(), diagram = describe(doc), began = performance.now(), found = [];
+  for (let seed = 1; seed <= TRIES && (seed === 1 || performance.now() - began < ENOUGH_MS); seed++) {
+    found.push(await library.layout({ ...structuredClone(diagram), layoutOptions: { ...OPTIONS, "elk.randomSeed": String(seed) } }));
+  }
+  return found;
+}
+
+const lengthOf = wires => wires.flatMap(w => segments(w.points)).reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
+const judge = doc => { const wires = wiresOf(doc); return { crossings: countCrossings(wires), length: lengthOf(wires) }; };
+
+// Put the blocks and wires where the library found places for them, with the corner of the diagram at `left`, `top`.
+// Returns how good the result is.
+function apply(doc, { children, edges }, left, top) {
+  for (const { id, x, y } of children) {
+    Object.assign(place(id), { x: snap(left + x), y: snap(top + y + roomFor(findBlock(id)).top) });
+  }
+  forgetPaths(doc);
+  for (const { id, back, sections } of edges) {
+    const { startPoint, bendPoints = [], endPoint } = sections[0], points = [startPoint, ...bendPoints, endPoint];
+    if (back) points.reverse();
+    setBends(doc.connections[id].to, bendsOf(points).map((at, k) => snapWire(at + (k % 2 === 0 ? left : top))));
+  }
+  return judge(doc);
+}
+const forgetPaths = doc => { for (const { to } of doc.connections) setBends(to, null); };
+
 // Give the blocks and wires of the diagram shown new places, as one change that can be undone. Returns how many
 // crossings there were and are, or null if the diagram was changed in the meantime.
 export async function arrangeDiagram() {
-  const before = snapshot(), shown = app.path.join("/");
-  const library = await loadLibrary(), found = await library.layout(describe(app.doc));
+  const before = snapshot(), shown = app.path.join("/"), found = await findLayouts(app.doc);
   if (snapshot() !== before || app.path.join("/") !== shown) return null;
   const counts = { before: countCrossings(wiresOf(app.doc)) };
   edit(doc => {
     const left = Math.min(...doc.blocks.map(b => place(b.name).x)), top = Math.min(...doc.blocks.map(b => place(b.name).y));
-    for (const { id, x, y } of found.children) {
-      Object.assign(place(id), { x: snap(left + x), y: snap(top + y + roomFor(findBlock(id)).top) });
-    }
+    // Best first: the fewest crossings, and then the shortest wires.
+    const results = found.map(layout => ({ layout, ...apply(doc, layout, left, top) }))
+      .sort((a, b) => a.crossings - b.crossings || a.length - b.length);
+    const { layout: best, crossings: fewest } = results[0], began = performance.now();
     // Wires that find their own way adapt better when a block is moved later, so
     // keep the paths of the library only if they cross less.
-    for (const { to } of doc.connections) setBends(to, null);
-    const own = countCrossings(wiresOf(doc));
-    for (const { id, back, sections } of found.edges) {
-      const { startPoint, bendPoints = [], endPoint } = sections[0], points = [startPoint, ...bendPoints, endPoint];
-      if (back) points.reverse();
-      if (points.length > 2) setBends(doc.connections[id].to, bendsOf(points).map((at, k) => snapWire(at + (k % 2 === 0 ? left : top))));
+    for (const { layout, crossings } of results) {
+      if (crossings > fewest || layout !== best && performance.now() - began > ENOUGH_MS) break;
+      apply(doc, layout, left, top);
+      forgetPaths(doc);
+      counts.after = countCrossings(wiresOf(doc));
+      if (counts.after <= fewest) return;
     }
+    apply(doc, best, left, top);
+    for (const { to, points } of wiresOf(doc)) if (points.length === 2) setBends(to, null);       // straight anyway
     counts.after = countCrossings(wiresOf(doc));
-    if (own <= counts.after) {
-      for (const { to } of doc.connections) setBends(to, null);
-      counts.after = own;
-    }
   });
   return counts;
 }

@@ -9,10 +9,6 @@ let shown = "";
 let openReference = () => {};       // set by main.js, because it starts another window
 export const onOpenReference = action => { openReference = action; };
 
-const SHORTCUTS = [["Drag port to port", "Connect"], ["Double-click", "Parameters, scope or contents"], ["Wheel", "Zoom"],
-  ["Right-drag", "Move the view"], ["Drag corner", "Change the size of a selected block"], ["Drag wire", "Move that part of it"], ["Double-click wire", "Name the signal"], ["Double-click empty place", "Arrange the diagram"], ["Right-click wire", "Name, linear analysis point"], ["Shift+click", "Select several"], ["F", "Flip"], ["Ctrl+G", "Group into a subsystem"], ["Esc", "Leave a subsystem"], ["Delete", "Delete"],
-  ["Ctrl+C, V, D", "Copy, paste, duplicate"], ["Ctrl+Z, Y", "Undo, redo"], ["Ctrl+Enter", "Run"], ["Space", "Fit to window"]];
-
 export function drawInspector() {
   const block = app.selection.size === 1 && !app.wire ? findBlock([...app.selection][0]) : null;
   const messages = block ? app.problems.filter(p => p.blocks.includes(fullName(block.name))).map(p => p.message) : [];
@@ -69,7 +65,7 @@ const hasSize = block => ["width", "height"].some(key => key in place(block.name
 function blockPanel(block, messages) {
   const type = typeOf(block);
   return [
-    html("h1", {}, `Properties: ${type?.name ?? block.type}`),
+    html("h1", {}, type?.name ?? block.type),
     html("p", {}, type?.summary ?? "This type of block is not available."),
     ...messages.map(m => html("p", { class: "complaint" }, "⚠ " + m)),
     field("Name", null, textBox("name", block.name, name => {
@@ -92,7 +88,7 @@ function wirePanel() {
   const wire = app.doc.connections.find(c => c.to === app.wire);
   if (!wire) return modelPanel();
   return [
-    html("h1", {}, "Properties: signal"),
+    html("h1", {}, "Signal"),
     html("p", {}, `${wire.from} → ${wire.to}`),
     field("Signal name", "Shown on the wire, in scopes and in plots. In Julia, out[\"name\"] is the signal.", textBox("signal-name", signalName(wire.from), name => {
       const problem = problemWithName(wire.from, name);
@@ -170,7 +166,7 @@ function workspacePanel() {
 
 function modelPanel() {
   return [
-    html("h1", {}, "Properties: model"),
+    html("h1", {}, "Model"),
     field("Name", null, textBox("model-name", app.root.name, name => {
       if (!name) throw new Error("a model needs a name");
       edit((_, doc) => { doc.name = name; });
@@ -181,8 +177,5 @@ function modelPanel() {
     html("button", { onclick: addVariable }, "Add variable"),
     ...pointsPanel(),
     ...workspacePanel(),
-    html("h2", {}, "Shortcuts"),
-    html("table", { class: "shortcuts" }, html("tbody", {}, SHORTCUTS.map(([keys, what]) =>
-      html("tr", {}, html("td", {}, keys), html("td", {}, what))))),
   ];
 }

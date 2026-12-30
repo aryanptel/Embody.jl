@@ -62,7 +62,7 @@ function openWindow(name, heading, options) {
   const node = html("section", { class: "scope-window" + (options.choose ? " wide" : ""), role: "dialog", "aria-label": name === PLOTS ? heading : `Scope ${name}`, tabindex: "-1" },
     title, view.node, html("footer", {}, status, clock));
   const offset = 24 * (windows.size % 6);
-  node.style.left = `${Math.max(10, layer.clientWidth - (options.choose ? 860 : 680) - offset)}px`;
+  node.style.left = `${Math.max(10, layer.clientWidth - (options.choose ? 890 : 710) - offset)}px`;
   node.style.top = `${Math.max(10, layer.clientHeight - 460 - offset)}px`;
   node.addEventListener("pointerdown", raise);
   title.addEventListener("pointerdown", event => {

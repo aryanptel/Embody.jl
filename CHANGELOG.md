@@ -4,8 +4,11 @@
 
 - Embody needs Julia 1.13 or later. Version 0.1.0 is the last one for Julia 1.10 to 1.12
 - In the editor, the size of a block can be changed by dragging a corner
-- **Auto arrange** in the editor places the blocks and wires of a diagram so that few wires cross. Double-click an empty place
-  for it
+- **Auto arrange** in the editor places the blocks and wires of a diagram so that few wires cross. The button is below the
+  diagram
+- The editor has a new look: a single bar for files and simulation, tools for the view on the diagram, and a new colour. The blocks look
+  as before
+- Double-click an empty place in the editor to find a block and put it there
 - **Open** in the editor finds the other files that a model uses
 
 ## 0.1.0 (2026-12-30)

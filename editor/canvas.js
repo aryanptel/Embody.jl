@@ -76,6 +76,7 @@ export function draw() {
     for (const cx of [x, x + w]) for (const cy of [y, y + h])
       overlay.push(svg("rect", { class: "corner", x: cx - side / 2, y: cy - side / 2, width: side, height: side, "stroke-width": 1 / view.scale }));
   }
+  drawGrid();
   byId("zoom-level").textContent = `${Math.round(view.scale * 100)}%`;
   canvas.replaceChildren(
     svg("g", { transform: `translate(${view.x} ${view.y}) scale(${view.scale})` },
@@ -85,6 +86,14 @@ export function draw() {
       ]),
       app.doc.blocks.map(b => drawBlock(b, wrong.has(b.name), connected)),
       overlay));
+}
+
+// Dots that move with the diagram. Fewer of them when zoomed out, or they would become a grey area.
+function drawGrid() {
+  let step = 2 * GRID * view.scale;
+  while (step < 14) step *= 2;
+  canvas.style.backgroundSize = `${step}px ${step}px`;
+  canvas.style.backgroundPosition = `${view.x - step / 2}px ${view.y - step / 2}px`;
 }
 
 const area = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
@@ -347,6 +356,11 @@ canvas.addEventListener("wheel", event => {
 
 export const zoom = factor => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, factor);
 
+export const fullSize = () => zoom(1 / view.scale);
+
+// The tools for the view lie on the lower edge, so the model stays above them.
+const BELOW = 46;
+
 export function fit() {
   const boxes = app.doc.blocks.map(boxOf);
   if (boxes.length === 0) {
@@ -355,9 +369,10 @@ export function fit() {
   }
   const left = Math.min(...boxes.map(b => b.x)) - 50, top = Math.min(...boxes.map(b => b.y)) - 50;
   const w = Math.max(...boxes.map(b => b.x + b.w)) + 50 - left, h = Math.max(...boxes.map(b => b.y + b.h)) + 60 - top;
-  view.scale = Math.min(1.4, canvas.clientWidth / w, canvas.clientHeight / h);
+  const height = Math.max(100, canvas.clientHeight - BELOW);
+  view.scale = Math.min(1.4, canvas.clientWidth / w, height / h);
   view.x = (canvas.clientWidth - w * view.scale) / 2 - left * view.scale;
-  view.y = (canvas.clientHeight - h * view.scale) / 2 - top * view.scale;
+  view.y = (height - h * view.scale) / 2 - top * view.scale;
   draw();
 }
 
@@ -371,13 +386,18 @@ export function addInMiddle(type) {
   addBlock(type, x + shift, y + shift);
 }
 
+// At a place of the window.
+export function addAt(type, clientX, clientY) {
+  const point = toModel({ clientX, clientY });
+  addBlock(type, snap(point.x - 20), snap(point.y - 20));
+}
+
 canvas.addEventListener("dragover", event => event.preventDefault());
 canvas.addEventListener("drop", event => {
   event.preventDefault();
   const type = event.dataTransfer.getData("text/plain");
   if (!app.library.has(type)) return;
-  const point = toModel(event);
-  addBlock(type, snap(point.x - 20), snap(point.y - 20));
+  addAt(type, event.clientX, event.clientY);
   canvas.focus({ preventScroll: true });
 });
 

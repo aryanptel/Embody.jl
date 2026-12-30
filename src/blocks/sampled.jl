@@ -37,8 +37,8 @@ struct UnitDelay{R <: SampleTime, V} <: AbstractBlock
     x0::V
 
     function UnitDelay(period::Real; x0::Union{Real, AbstractArray{<:Real}} = 0.0)
-        rate, value = periodic_or_triggered(period), parameter(x0)
-        return new{typeof(rate), typeof(value)}(rate, value)
+        build(rate::R, value::V) where {R, V} = new{R, V}(rate, value)
+        return build(periodic_or_triggered(period), parameter(x0))
     end
 end
 
@@ -178,49 +178,4 @@ initial_discrete(block::DiscreteSystem) = initial_continuous(block.system)
 outputs!(y, block::DiscreteSystem, x, z, u, t) = outputs!(y, block.system, z, x, u, t)
 function update!(znext, block::DiscreteSystem, x, z, u, t)
     derivatives!(znext, block.system, z, x, u, t)
-end
-
-"""
-    LowPassFilter(cutoff; size = ())
-    LowPassFilter(cutoff, period; size = ())
-
-Smooths a signal by removing changes faster than `cutoff`, in radians per second. It is
-the first-order filter `cutoff / (s + cutoff)`, starting at zero. With a `period` it is
-sampled, and gives the same response to a held input. For other filters, use a
-transfer function.
-
-Ports: input `in` and output `out`, both of the given `size`.
-"""
-struct LowPassFilter{R <: SampleTime, N} <: AbstractBlock
-    cutoff::Float64
-    rate::R
-    size::Dims{N}
-
-    function LowPassFilter(cutoff::Real, period::Real = 0; size::Dims{N} = ()) where {N}
-        isfinite(cutoff) && cutoff > 0 ||
-            throw(ArgumentError("the cutoff must be positive, got $cutoff"))
-        rate = iszero(period) ? Continuous() : Periodic(period)
-        return new{typeof(rate), N}(cutoff, rate, size)
-    end
-end
-
-inports(block::LowPassFilter) = (Port(:in; size = block.size),)
-outports(block::LowPassFilter) = (Port(:out; size = block.size),)
-feedthrough(::LowPassFilter) = (false,)
-sample_time(block::LowPassFilter) = block.rate
-initial_continuous(block::LowPassFilter{Continuous}) = zeros(prod(block.size))
-initial_discrete(block::LowPassFilter{Periodic}) = zeros(prod(block.size))
-outputs!(y, ::LowPassFilter{Continuous}, x, z, u, t) = (copyto!(y[1], x); nothing)
-outputs!(y, ::LowPassFilter{Periodic}, x, z, u, t) = (copyto!(y[1], z); nothing)
-
-function derivatives!(dx, block::LowPassFilter{Continuous}, x, z, u, t)
-    for k in eachindex(x)
-        dx[k] = block.cutoff * (u[1][k] - x[k])
-    end
-end
-function update!(znext, block::LowPassFilter{Periodic}, x, z, u, t)
-    share = -expm1(-block.cutoff * Float64(block.rate.period))
-    for k in eachindex(z)
-        znext[k] = z[k] + share * (u[1][k] - z[k])
-    end
 end

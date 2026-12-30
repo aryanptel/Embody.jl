@@ -84,8 +84,9 @@ end
 
 # Whether outputs become 0 while the innermost subsystem that can be off is off.
 function resets_outputs(level::Level)
-    owner = level.parent.model.blocks[level.number]
-    return owner.runs == "always" ? resets_outputs(level.parent) :
+    parent = something(level.parent)
+    owner = parent.model.blocks[level.number]
+    return owner.runs == "always" ? resets_outputs(parent) :
            owner.runs == "enabled" && owner.outputs == "reset"
 end
 

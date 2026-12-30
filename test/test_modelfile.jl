@@ -55,7 +55,8 @@ function many_blocks!(model)
             Derivative(0.2; size = (3,)),
         "pid" => PID(1, 2, 3; lower = -4, anti_windup = "clamping", size = (3,)), "pid2" =>
             PID(1, 2; period = 0.1, tracking = 5, filter = Inf),
-        "smooth" => LowPassFilter(3), "smooth2" => LowPassFilter(3, 0.1), "late" =>
+        "smooth" => LowPassFilter(3), "smooth2" => LowPassFilter(3, 0.1),
+        "smooth3" => LowPassFilter(3, 0.1; kind = "fir", order = 7, ripple = 0.5, size = (3,)), "late" =>
             TimeDelay(0.3; x0 = [1, 2, 3]),
         "limited" => Integrator(1; lower = -1, upper = 2, reset = "either"),
         "dint" => DiscreteIntegrator(

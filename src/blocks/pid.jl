@@ -57,8 +57,9 @@ struct PID{R <: SampleTime, N} <: AbstractBlock
                Kp != 0 ? abs(Ki / Kp) : Kd != 0 ? sqrt(abs(Ki / Kd)) : filter
         # Pulling back by more than the whole excess in one sample would overshoot.
         rate isa Periodic && (pull = min(pull, 1 / Float64(rate.period)))
-        return new{typeof(rate), N}(
+        build(rate::R, pull) where {R} = new{R, N}(
             Kp, Ki, Kd, filter, lower, upper, anti_windup, tracking, pull, rate, size)
+        return build(rate, pull)
     end
 end
 

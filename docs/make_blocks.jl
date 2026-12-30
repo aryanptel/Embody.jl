@@ -51,8 +51,10 @@ function block_reference()
                 choices = isempty(setting.options) ? "" :
                           ". One of " *
                           join(("`$(clean(option))`" for option in setting.options), ", ")
+                used = setting.used_if === nothing ? "" :
+                       ". Only for " * join(("`$(clean(value))`" for value in setting.used_if.second), ", ")
                 println(io, "| ", clean(setting.label), " (`", setting.name, "`) | ",
-                    clean(value(setting.default)), " | ", clean(setting.help), choices, " |")
+                    clean(value(setting.default)), " | ", clean(setting.help), choices, used, " |")
             end
         end
     end

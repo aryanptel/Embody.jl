@@ -7,7 +7,7 @@ about. This table explains the most common ones.
 |---|---|
 | input `in` is not connected | Every input needs a wire. Connect it to a `Constant` of 0 if you do not need it |
 | sizes differ | Set the same size on both blocks. Use `Mux` and `Demux` to join and split signals |
-| algebraic loop | Each block in the loop needs the result of the one before at the same moment. Put a block that has memory in the loop, such as a `LowPassFilter`, an `Integrator`, or in a sampled system a `UnitDelay` |
+| algebraic loop | Each block in the loop needs the result of the one before at the same moment. Put a block that has memory in the loop, such as a `LowPassFilter` (of any type but fir), an `Integrator`, or in a sampled system a `UnitDelay` |
 | there is no variable named `K` | Add it to the model variables, or define it at the Julia prompt |
 | there is no file `engine.toml` in the folder … | See [Using a model in many places](models.md#using-a-model-in-many-places) |
 | A signal may be growing without limit | The model is unstable. Check the sign of each feedback first |

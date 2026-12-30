@@ -141,8 +141,8 @@ function read_signals(session::EditorSession, action, body)
 end
 
 # What to call an item in a table: with its run if there are several.
-function item_name(session, item, items)
-    name(number) = session.runs[findfirst(run -> run.number == number, session.runs)].name
+function item_name(session::EditorSession, item, items)
+    name(number) = only(run.name for run in session.runs if run.number == number)
     several = !allequal([item["run"] for item in items])
     minus = get(item, "minus", nothing)
     return signal_title(find_run(session, item["run"]), item["signal"]) *
@@ -169,11 +169,10 @@ function signals_csv(results, names, from, to)
         end
     end
     cell(value) = isnan(value) ? "" : string(value)
-    return join(
-        [join(headings, ",");
-         [join([string(times[k]); [cell(column[k]) for column in columns]], ",")
-          for k in eachindex(times)]],
-        "\n") * "\n"
+    lines = [join(headings, ",");
+             [join([string(times[k]); [cell(column[k]) for column in columns]], ",")
+              for k in eachindex(times)]]
+    return join(string.(lines, "\n"))
 end
 
 """

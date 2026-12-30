@@ -186,7 +186,8 @@ function latest(link::UDPLink)
     (yield(); lock(() -> (link.packet, link.sender, link.count), link.lock))
 end
 function close_udp(link::UDPLink)
-    link.timer === nothing || close(link.timer)
+    timer = link.timer
+    timer === nothing || close(timer)
     close(link.socket)
 end
 
@@ -222,7 +223,7 @@ function check_packet(format)
     format in PACKETS ? Symbol(format) :
     throw(ArgumentError("unknown format `$format`; use one of $(quoted_list(PACKETS))"))
 end
-function write_packet(format, bigEndian, values)
+function write_packet(format, bigEndian, values::AbstractArray{<:Real})
     format === :text && return Vector{UInt8}(join(values, ",") * "\n")
     T = format === :float64 ? Float64 : Float32
     io = IOBuffer()

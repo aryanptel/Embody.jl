@@ -136,7 +136,7 @@ function measure_goal(goal::DiskMargin, model::Model, at)
         "`$(goal.signal)` has $(length(loop.inputs)) elements, and `DiskMargin` needs a loop with one"))
     # Without feedback nothing can become unstable, but that is not a loop with a good margin.
     isempty(loop.A) && all(iszero, loop.D) && return NaN, Inf
-    value = disk_margin(loop)
+    value = Base.invokelatest(disk_margin, loop)
     return value, goal.min / value
 end
 
@@ -276,8 +276,8 @@ end
 
 Base.propertynames(::TuningResult) = (fieldnames(TuningResult)..., :met, :hard_met)
 function Base.getproperty(result::TuningResult, name::Symbol)
-    name === :met ? all(row -> row.met, result.goals) :
-    name === :hard_met ? all(row -> row.met || !row.hard, result.goals) :
+    name === :met ? all(row -> row.met, getfield(result, :goals)) :
+    name === :hard_met ? all(row -> row.met || !row.hard, getfield(result, :goals)) :
     getfield(result, name)
 end
 Base.keys(result::TuningResult) = first.(result.gains)
@@ -383,13 +383,14 @@ function tune(path::AbstractString, ranges; goals = TuningGoal[], hard = TuningG
                 k == 2 ? fill(0.5, length(problem.names)) : rand(rng, length(problem.names))
         Base.invokelatest(search_cube, score, start, trials, seed + k - 1)
     end
-    isempty(best[].problem) || error(
-        "none of the $count gains tried can be used. For the best of them, $(best[].problem). " *
+    found = something(best[])
+    isempty(found.problem) || error(
+        "none of the $count gains tried can be used. For the best of them, $(found.problem). " *
         "Try other ranges, or check the model and the sign of its feedback")
 
     gains = gains_at(problem, bestPlace)
     # Where a hard margin is missed, the search left out the run.
-    final = best[].score > HARD_SCORE ? try_gains(problem, gains; complete = true) : best[]
+    final = found.score > HARD_SCORE ? try_gains(problem, gains; complete = true) : found
     rows = [(; goal, hard, value, met = score <= 1)
             for (goal, hard, value, score) in zip(problem.goals, problem.hard, final.values, final.scores)]
     return TuningResult(

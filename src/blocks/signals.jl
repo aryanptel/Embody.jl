@@ -195,7 +195,7 @@ condition_count(block::Relay) = prod(block.size)
 function conditions!(on, block::Relay, x, z, u, t)
     foreach(k -> on[k] = is_on(block, u[1][k], x[k] > 0.5), eachindex(x))
 end
-event!(x, ::Relay, k, on, z, u, t) = (x[k] = on; nothing)
+event!(x, ::Relay, k::Int, on, z, u, t) = (x[k] = on; nothing)
 
 """
     Backlash(width = 1.0; size = ())

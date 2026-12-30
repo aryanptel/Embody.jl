@@ -13,11 +13,12 @@ end
 # The model as a document with its drawing. What was changed in Julia since is taken from the model.
 function drawn_document(model::Model; folder = nothing)
     current = document(model; folder)
-    model.drawing === nothing && return current
-    drawn = model.drawing.document
+    drawing = model.drawing
+    drawing === nothing && return current
+    drawn = drawing.document
     # The settings in `document` that belong to the whole model, such as `variables`.
     kept = filter(((key, _),) -> !haskey(current, key) && key != "linear_points", drawn)
-    return merge(kept, current, merge_level(drawn, model.drawing.known, current))
+    return merge(kept, current, merge_level(drawn, drawing.known, current))
 end
 
 # `old` is a diagram as drawn, `known` what the model had then, and `new` what it has now.
@@ -81,8 +82,8 @@ function keep_drawing!(model::Model, doc, path, text; variables = (;))
 end
 
 # The file was written, which does not change the drawing itself.
-function remember_file!(model::Model, path, text)
-    drawing = model.drawing
+function remember_file!(model::Model, path::AbstractString, text)
+    drawing = something(model.drawing)
     return model.drawing = Drawing(
         drawing.document, drawing.known, abspath(path), text, drawing.number)
 end
@@ -90,7 +91,7 @@ end
 # Take a change made in the editor: the same `Model`, with the contents of `new`.
 function replace_model!(model::Model, new::Model, doc)
     known = document(new)
-    drawing = model.drawing
+    drawing = something(model.drawing)
     if !isequal(drawing.known, known)
         for field in (:name, :names, :blocks, :numbers, :sources, :points, :gates, :signals)
             setfield!(model, field, getfield(new, field))

@@ -371,7 +371,7 @@ function find_c_compiler()
 end
 
 function in_folder(compiler::CCompiler, folder, words)
-    Cmd(Cmd([compiler.prefix; words]); dir = folder)
+    Cmd(Cmd(String[compiler.prefix; words]); dir = folder)
 end
 
 # Whether a command worked, and what it wrote.
@@ -390,7 +390,7 @@ end
 const SIL_FLAGS = ["-std=c99", "-ffp-contract=off"]
 const SIL_CHECKS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
 
-function compile_controller(compiler::CCompiler, folder, code::CCode)
+function compile_controller(compiler::CCompiler, folder::AbstractString, code::CCode)
     name = program_name(code)
     write(joinpath(folder, code.name * ".h"), code.header)
     write(joinpath(folder, code.name * ".c"), code.source)
@@ -434,7 +434,7 @@ function measure_coverage(compiler::CCompiler, folder, code::CCode, messages)
         [compiler.name; SIL_FLAGS; "--coverage"; code.name * ".o";
          program_name(code) * ".c"; "-o";
          name * ".exe"; "-lm"])) || return nothing
-    steps = IOBuffer(join(("1 $message\n" for message in messages)))
+    steps = IOBuffer(join("1 $message\n" for message in messages)::String)
     first(run_tool(compiler, folder, program_words(compiler, folder, name); input = steps)) ||
         return nothing
     first(run_tool(compiler, folder, ["gcov", "-b", "-c", code.name * ".o"])) ||
@@ -451,7 +451,8 @@ function read_coverage(report)
         found = match(r"^\s*(\d+\*?|#####|=====|-):\s*(\d+):(.*)$", row)
         if found !== nothing
             count = found[1]
-            line, text, ran = parse(Int, found[2]), String(strip(found[3])),
+            line, text, ran = parse(Int, something(found[2])),
+            String(strip(something(found[3]))),
             isdigit(first(count))
             (count == "-" || line == 0) && continue
             lines += 1

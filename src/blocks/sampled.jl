@@ -37,8 +37,8 @@ struct UnitDelay{R <: SampleTime, V} <: AbstractBlock
     x0::V
 
     function UnitDelay(period::Real; x0::Union{Real, AbstractArray{<:Real}} = 0.0)
-        rate, value = periodic_or_triggered(period), parameter(x0)
-        return new{typeof(rate), typeof(value)}(rate, value)
+        build(rate::R, value::V) where {R, V} = new{R, V}(rate, value)
+        return build(periodic_or_triggered(period), parameter(x0))
     end
 end
 
@@ -199,8 +199,8 @@ struct LowPassFilter{R <: SampleTime, N} <: AbstractBlock
     function LowPassFilter(cutoff::Real, period::Real = 0; size::Dims{N} = ()) where {N}
         isfinite(cutoff) && cutoff > 0 ||
             throw(ArgumentError("the cutoff must be positive, got $cutoff"))
-        rate = iszero(period) ? Continuous() : Periodic(period)
-        return new{typeof(rate), N}(cutoff, rate, size)
+        build(rate::R) where {R} = new{R, N}(cutoff, rate, size)
+        return build(iszero(period) ? Continuous() : Periodic(period))
     end
 end
 

@@ -30,7 +30,7 @@ function neat(value::AbstractArray)
         return "[" * join((join(neat.(row), " ") for row in eachrow(value)), "; ") * "]"
     numbers = filter(x -> x isa Real && isfinite(x), vec(value))
     sizeText = value isa AbstractVector ? "$(length(value)) values" :
-               join(size(value), " × ") * " values"
+               "$(join(size(value), " × ")) values"
     isempty(numbers) && return sizeText
     low, high = extrema(numbers)
     return "$sizeText, $(neat(low)) to $(neat(high))"

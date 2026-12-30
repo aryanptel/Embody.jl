@@ -21,7 +21,8 @@ function spec_field(entry::SpecEntry, name)
     kind = getfield(entry, :kind)
     fields = (; VALUE_NAMES[kind] => :value, known = :known, min = :lower,
         max = :upper, (kind === :state ? (; steady = :steady) : (;))...)
-    haskey(fields, name) && return getfield(entry, fields[name])
+    haskey(fields, name) &&
+        return getfield(entry, fields[name])::Union{Vector{Float64}, Vector{Bool}}
     throw(ArgumentError("a$(kind === :state ? "" : "n") $kind has no `$name`; it has $(quoted_list(keys(fields)))"))
 end
 function Base.getproperty(entry::SpecEntry, name::Symbol)

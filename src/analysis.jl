@@ -90,12 +90,12 @@ function analyse_document(session::EditorSession, doc, action, place = Place())
             Base.invokelatest(linearise, model, points, at)
         end
         rows(matrix) = [[short(value) for value in row] for row in eachrow(matrix)]
+        matrices = (("A", system.A), ("B", system.B), ("C", system.C), ("D", system.D))
         return (;
             system.period, system.states, system.inputs, system.outputs, system.notes,
             stable = is_stable(system), poles = describe_poles(system),
-            matrices = [(; name, rows = rows(getfield(system, Symbol(name))))
-                        for name in ("A", "B", "C", "D")
-                        if !isempty(getfield(system, Symbol(name)))],
+            matrices = [(; name, rows = rows(matrix))
+                        for (name, matrix) in matrices if !isempty(matrix)],
             plots = response_plots(system, analysis_time(settings, "step_time")),
             not_set = keep_variables(session, "lin" => system, (at isa OperatingPoint ?
                                                                 ("op" => at,) :

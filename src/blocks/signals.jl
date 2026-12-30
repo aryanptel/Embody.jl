@@ -195,7 +195,9 @@ function conditions!(on, block::Relay, x, z, u, t)
         on[2k - 1], on[2k] = u[1][k] >= block.on_point, u[1][k] <= block.off_point
     end
 end
-event!(x, ::Relay, k, on, z, u, t) = (on && (x[(k + 1) ÷ 2] = isodd(k)); nothing)
+function event!(x, ::Relay, k::Int, on, z, u, t)
+    (on && (x[(k + 1) ÷ 2] = isodd(k)); nothing)
+end
 
 """
     Backlash(width = 1.0; size = ())

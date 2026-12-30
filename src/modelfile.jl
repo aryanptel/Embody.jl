@@ -63,10 +63,10 @@ function save_model(path::AbstractString, model::Model)
     text = format_document(doc)
     replace_file(path, text)
     current_drawing!(model)
-    remember_file!(model, path, text)
+    drawing = remember_file!(model, path, text)
     # Files that the model uses are now named from the folder of this one.
-    isequal(model.drawing.document, doc) ||
-        (model.drawing = with_document(model.drawing, doc, model.drawing.known))
+    isequal(drawing.document, doc) ||
+        (model.drawing = with_document(drawing, doc, drawing.known))
     return nothing
 end
 
@@ -115,7 +115,7 @@ struct Place
     loading::Vector{String}
 end
 Place(folder::AbstractString = pwd()) = Place(folder, String[])
-function place_of_file(path, outer = String[])
+function place_of_file(path::AbstractString, outer = String[])
     Place(dirname(abspath(path)), [outer; isfile(path) ? realpath(path) : abspath(path)])
 end
 
@@ -316,7 +316,7 @@ function build_reference(file, variables, runs, states, outputs, workspace, plac
     return Subsystem(model; runs, states, outputs, file = path, variables)
 end
 
-function reference_path(file, folder)
+function reference_path(file::AbstractString, folder::AbstractString)
     isempty(file) && throw(ArgumentError("choose a model file"))
     # Opening a model must not contact another computer.
     startswith(file, r"[\\/]{2}") &&
@@ -454,9 +454,11 @@ end
 
 # Always with `/`, so that the file also works on other systems.
 function file_name_from(path, folder)
-    sameDrive = folder !== nothing &&
-                lowercase(first(splitdrive(path))) == lowercase(first(splitdrive(folder)))
-    return replace(sameDrive ? relpath(path, folder) : path, Base.Filesystem.path_separator => "/")
+    if folder !== nothing &&
+       lowercase(first(splitdrive(path))) == lowercase(first(splitdrive(folder)))
+        path = relpath(path, folder)
+    end
+    return replace(path, Base.Filesystem.path_separator => "/")
 end
 
 plain(value::Real) = Float64(value)         # also pi and fractions

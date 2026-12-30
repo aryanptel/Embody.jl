@@ -130,8 +130,9 @@ function start_editor(path; workspace = nothing)
 end
 
 new_token() = bytes2hex(rand(Random.RandomDevice(), UInt8, 16))
-function start_server(session)
-    session.server = HTTP.serve!(request -> respond(session, request), "127.0.0.1", 0)
+function start_server(session::EditorSession)
+    answer(request::HTTP.Request) = respond(session, request)
+    session.server = HTTP.serve!(answer, "127.0.0.1", 0)
     return session
 end
 
@@ -188,7 +189,7 @@ end
 
 reply_json(value; status = 200) = reply(status, "application/json", JSON.json(value))
 
-function respond(session::EditorSession, request)
+function respond(session::EditorSession, request::HTTP.Request)
     @atomic session.requests += 1
     path = first(split(request.target, '?'))
     startswith(path, "/api/") || return respond_file(request, path)
@@ -217,7 +218,8 @@ end
 
 function respond_api(session::EditorSession, action, body)
     if action == "start"
-        saved = session.savedText === nothing ? nothing : parse_document(session.savedText)
+        text = session.savedText
+        saved = text === nothing ? nothing : parse_document(text)
         drawing = session.model === nothing ? nothing : current_drawing(session)
         doc = drawing === nothing ? saved : drawing.document
         return reply_json((;
@@ -307,11 +309,12 @@ end
 # Take the page's document into the model. If the model was changed in Julia in the meantime, that
 # change comes first. `behind` says that the model could not follow, because something is wrong.
 function update_model!(session::EditorSession, doc, number, place)
-    session.model === nothing && return (;)
+    model = session.model
+    model === nothing && return (;)
     return lock(session.lock) do
         answer = changes_in_julia(session, number)
         isempty(answer) || return answer
-        drawing = session.model.drawing
+        drawing = something(model.drawing)
         new, problems = build_model(doc; session.workspace, place)
         isempty(problems) || return (; drawing = drawing.number, behind = true)
         known = try
@@ -321,22 +324,22 @@ function update_model!(session::EditorSession, doc, number, place)
             return (; drawing = drawing.number, behind = true)
         end
         isequal(doc, drawing.document) && isequal(known, drawing.known) ||
-            (drawing = replace_model!(session.model, new, doc))
+            (drawing = replace_model!(model, new, doc))
         return (; drawing = drawing.number, behind = false)
     end
 end
 
 function save_document(session::EditorSession, text, overwrite)
-    session.path === nothing && throw(ArgumentError("this model has no file yet"))
-    current = isfile(session.path) ? read(session.path, String) : nothing
+    path, model = session.path, session.model
+    path === nothing && throw(ArgumentError("this model has no file yet"))
+    current = isfile(path) ? read(path, String) : nothing
     if !overwrite && current != session.savedText
         return reply_json((; error = "the file was changed by another program"); status = 409)
     end
-    replace_file(session.path, text)
+    replace_file(path, text)
     session.savedText = text
-    session.model === nothing ||
-        lock(() -> remember_file!(session.model, session.path, text), session.lock)
-    return reply_json((; path = session.path))
+    model === nothing || lock(() -> remember_file!(model, path, text), session.lock)
+    return reply_json((; path))
 end
 
 # Where the model on the page finds the files it uses. An example has its own.
@@ -344,7 +347,8 @@ function get_place(session::EditorSession, body)
     get(body, "is_example", false) === true && return Place(EXAMPLE_FILES)
     path = get(body, "model_path", nothing)
     path isa AbstractString && return place_of_file(path)
-    return session.path === nothing ? Place() : place_of_file(session.path)
+    ownPath = session.path
+    return ownPath === nothing ? Place() : place_of_file(ownPath)
 end
 
 # A browser gives the page the name and text of a file that the user opens, but not its folder. So look for
@@ -354,7 +358,8 @@ function find_model_file(session::EditorSession, name, text)
     name = basename(name)
     isempty(name) && return nothing
     folders = [pwd(), EXAMPLE_FILES]
-    session.path === nothing || push!(folders, dirname(session.path))
+    modelPath = session.path
+    modelPath === nothing || push!(folders, dirname(modelPath))
     found = String[]
     for path in Iterators.flatten((
         files_named(name, first(folders)), joinpath.(folders[2:end], name)))

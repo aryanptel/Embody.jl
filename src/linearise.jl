@@ -29,8 +29,9 @@ end
 
 Base.propertynames(::LinearModel) = (fieldnames(LinearModel)..., :poles)
 function Base.getproperty(system::LinearModel, name::Symbol)
-    name === :poles ? (isempty(system.A) ? ComplexF64[] : complex(eigvals(system.A))) :
-    getfield(system, name)
+    name === :poles || return getfield(system, name)
+    isempty(system.A) && return ComplexF64[]
+    return complex(eigvals(system.A))::Vector{ComplexF64}
 end
 
 # A pole on the edge, such as that of an integrator, does not count as stable. Rounding
@@ -59,10 +60,11 @@ function Base.show(io::IO, ::MIME"text/plain", system::LinearModel)
         (counted(length(system.states), "state"),
             counted(length(system.inputs), "input"),
             counted(length(system.outputs), "output")), ", ")]
-    for (name, rows, columns) in (("A", system.states, system.states), (
-        "B", system.states, system.inputs),
-        ("C", system.outputs, system.states), ("D", system.outputs, system.inputs))
-        matrix = getfield(system, Symbol(name))
+    for (name, matrix, rows, columns) in (
+        ("A", system.A, system.states, system.states),
+        ("B", system.B, system.states, system.inputs),
+        ("C", system.C, system.outputs, system.states),
+        ("D", system.D, system.outputs, system.inputs))
         isempty(matrix) && continue
         if get(io, :limit, false) && maximum(size(matrix)) > 30
             push!(lines, "", "  $name: $(size(matrix, 1)) × $(size(matrix, 2)) matrix")

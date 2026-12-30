@@ -318,6 +318,7 @@ export const busyWithMouse = () => gesture !== null;
 // Returns whether there was one.
 export function cancelGesture() {
   const was = gesture !== null;
+  if (was) lastClick = {};      // or the next press would count as a double-click
   if (gesture?.kind === "move") {
     for (const { name, ...at } of gesture.blocks) app.doc.layout[name] = at;
     for (const { to, bends } of gesture.wires) setBends(to, bends);

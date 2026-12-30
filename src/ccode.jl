@@ -101,7 +101,7 @@ const C_WORDS = Set(split("""
     const_cast dynamic_cast reinterpret_cast static_cast wchar_t char16_t char32_t main
     NAN INFINITY NULL HUGE_VAL errno isnan isinf isfinite signbit"""))
 # Names that the functions use themselves.
-const C_USED = Set(split("""s u y k i j c next rate wanted slope positive restart first
+const C_USED = Set(split("""s u y k i j c next rate wanted slope positive restart first own away
     sin cos tan asin acos atan atan2 sinh cosh tanh exp log log10 floor ceil rint fabs sqrt
     pow fmod hypot copysign power modulo square
     clamp smaller larger sign_of add_product find_interval look_up look_up_2d"""))
@@ -475,11 +475,38 @@ end
 c_outputs(writer, ::UnitDelay, name, y, u, z) = define(writer, y[1], k -> at(z[1], k))
 c_update(writer, ::UnitDelay, name, y, u, z) = each(writer, z[1], k -> at(u[1], k))
 
-c_states(block::LowPassFilter{Periodic}) = ["" => zeros(prod(block.size))]
-c_outputs(writer, ::LowPassFilter, name, y, u, z) = define(writer, y[1], k -> at(z[1], k))
+# Each element has `order` states: see blocks/filters.jl.
+c_states(block::LowPassFilter{Periodic}) = ["" => initial_discrete(block)]
+function c_outputs(writer, block::LowPassFilter, name, y, u, z)
+    n = block.order
+    last(k) = n == 1 ? at(z[1], k) : k == "k" ? at(z[1], "$n * k + $(n - 1)") : at(z[1], n - 1)
+    is_fir(block) || return define(writer, y[1], last)
+    weights = c_table(writer, name, "weights", block.weights)
+    define(writer, y[1], k -> "$weights[0] * $(at(u[1], k))")
+    line(writer, "for (int k = 0; k < $(c_length(y[1])); k++)")
+    line(writer, "    for (int i = 0; i < $n; i++)")
+    line(writer, "        $(at(y[1])) += $weights[i + 1] * $(at(z[1], "$n * k + i"));")
+end
 function c_update(writer, block::LowPassFilter, name, y, u, z)
-    share = c_number(-expm1(-block.cutoff * Float64(block.rate.period)))
-    each(writer, z[1], k -> "$(at(z[1], k)) + $share * ($(at(u[1], k)) - $(at(z[1], k)))")
+    n = block.order
+    if n == 1
+        new(k) = is_fir(block) ? at(u[1], k) :
+                 "$(at(z[1], k)) + $(c_number(-only(block.change))) * ($(at(u[1], k)) - $(at(z[1], k)))"
+        return each(writer, z[1], new)
+    end
+    line(writer, "for (int k = 0; k < $(c_length(u[1])); k++) {")
+    if is_fir(block)
+        line(writer, "    for (int i = $(n - 1); i > 0; i--)")
+        line(writer, "        $(at(z[1], "$n * k + i")) = $(at(z[1], "$n * k + i - 1"));")
+        line(writer, "    $(at(z[1], "$n * k")) = $(at(u[1]));")
+    else
+        product, table = helper(writer, "add_product"), c_table(writer, name, "change", block.change)
+        line(writer, "    double *own = $(pointer_to(z[1])) + $n * k, away[$n];")
+        line(writer, "    for (int i = 0; i < $n; i++)")
+        line(writer, "        away[i] = i % 2 == $((n - 1) % 2) ? own[i] - $(at(u[1])) : own[i];")
+        line(writer, "    $product(own, $table, $n, $n, away);")
+    end
+    line(writer, "}")
 end
 
 # Whether a signal has just become positive, or stopped, given a flag for whether it was.

@@ -2,11 +2,13 @@ import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
   fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
-import { addInMiddle, busyWithMouse, cancelGesture, draw, fit, onOpenBlock, zoom } from "./canvas.js";
+import { addInMiddle, busyWithMouse, cancelGesture, draw, fit, onOpenBlock, onOpenEmpty, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
+import { arrangeDiagram } from "./arrange.js";
 import { openCode } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { drawInspector, onOpenReference } from "./inspector.js";
+import { menuItem, openMenu } from "./points.js";
 import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, setStale } from "./scopes.js";
 import { thumbnail } from "./shapes.js";
 
@@ -230,6 +232,18 @@ onOpenBlock(block => {
 // Another model that this one uses. Its changes count here once it is saved.
 const openReference = guard(async block => { await ask("open_file", { file: block.file }); toast(`Opening ${block.file}…`); });
 onOpenReference(openReference);
+
+onOpenEmpty((x, y) => openMenu(x, y, html("div", { class: "menu-title" }, "Diagram"),
+  menuItem("Auto arrange", autoArrange, { disabled: app.doc.blocks.length < 2, title: "Place the blocks and wires so that few wires cross" }),
+  menuItem("Fit in the window", fit, { disabled: app.doc.blocks.length === 0 })));
+
+const autoArrange = guard(async () => {
+  await finishTyping();
+  const crossings = await arrangeDiagram();
+  if (!crossings) return toast("The diagram changed while it was being arranged, so it was left as it is.");
+  fit();
+  toast(`Arranged. Wire crossings: ${crossings.before} before, ${crossings.after} now. Undo brings the old places back.`, 6);
+});
 
 function group() {
   const { problem } = groupSelection();

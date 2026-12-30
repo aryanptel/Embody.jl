@@ -1,6 +1,6 @@
 // The panel on the right: settings of the selected block, or of the model.
 import { byId, control, html } from "./dom.js";
-import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, nameSignal, place, problemWithName, rename, setBends, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
+import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, isUsed, nameSignal, place, problemWithName, rename, setBends, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
 import { POINT_TYPES, pointChoice, setPoint } from "./points.js";
 import { formatValue, NAME, parseValue, placeholder } from "./values.js";
 
@@ -10,7 +10,7 @@ let openReference = () => {};       // set by main.js, because it starts another
 export const onOpenReference = action => { openReference = action; };
 
 const SHORTCUTS = [["Drag port to port", "Connect"], ["Double-click", "Parameters, scope or contents"], ["Wheel", "Zoom"],
-  ["Right-drag", "Move the view"], ["Drag corner", "Change the size of a selected block"], ["Drag wire", "Move that part of it"], ["Double-click wire", "Name the signal"], ["Right-click wire", "Name, linear analysis point"], ["Shift+click", "Select several"], ["F", "Flip"], ["Ctrl+G", "Group into a subsystem"], ["Esc", "Leave a subsystem"], ["Delete", "Delete"],
+  ["Right-drag", "Move the view"], ["Drag corner", "Change the size of a selected block"], ["Drag wire", "Move that part of it"], ["Double-click wire", "Name the signal"], ["Double-click empty place", "Arrange the diagram"], ["Right-click wire", "Name, linear analysis point"], ["Shift+click", "Select several"], ["F", "Flip"], ["Ctrl+G", "Group into a subsystem"], ["Esc", "Leave a subsystem"], ["Delete", "Delete"],
   ["Ctrl+C, V, D", "Copy, paste, duplicate"], ["Ctrl+Z, Y", "Undo, redo"], ["Ctrl+Enter", "Run"], ["Space", "Fit to window"]];
 
 export function drawInspector() {
@@ -80,7 +80,7 @@ function blockPanel(block, messages) {
     isReference(block) && block.file && html("button", { onclick: () => openReference(block) }, "Open in its own window"),
     isReference(block) && app.place === "unknown" && html("p", {}, "The folder of this model is not known, so its files are looked for in Julia's "
       + "current folder. To use the folder of the model, open it at the Julia prompt with open_editor(\"path/to/model.toml\")."),
-    ...(type?.settings ?? []).map(s => field(s.label, s.help, textBox("set-" + s.name, formatValue(block[s.name] ?? s.default, s.kind),
+    ...(type?.settings ?? []).filter(s => isUsed(s, type.settings, other => block[other.name] ?? other.default)).map(s => field(s.label, s.help, textBox("set-" + s.name, formatValue(block[s.name] ?? s.default, s.kind),
       text => { changeSettings(block.name, { [s.name]: parseValue(text, s.kind) }); },
       { options: s.options, placeholder: placeholder(s) }))),
     hasSize(block) && html("button", { onclick: () => edit(() => { delete place(block.name).width; delete place(block.name).height; }),

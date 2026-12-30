@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# A library of others, kept exactly as published
+editor/elk.bundled.js -text -diff linguist-vendored
+editor/elk.LICENSE.md -text linguist-vendored

@@ -83,6 +83,37 @@ export function route(from, to, boxes, others) {
   return best ?? simplify([from, start, { x: start.x, y: end.y }, end, to]);
 }
 
+// Give each wire without `points` its path, and return the wires. The paths placed by hand are known
+// already, and the other wires keep clear of them.
+export function routeAll(wires, boxes) {
+  const drawn = wires.filter(w => w.points);
+  for (const wire of wires) {
+    if (wire.points) continue;
+    // Wires from the same output may share a path; others should not.
+    const others = drawn.filter(d => d.from !== wire.from).flatMap(d => segments(d.points));
+    wire.points = route(wire.start, wire.end, boxes, others);
+    drawn.push(wire);
+  }
+  return wires;
+}
+
+// How many times wires of different signals cross. Branches of a signal that share a path count once, and a
+// piece on top of another one counts too.
+export function countCrossings(wires) {
+  const found = new Set();
+  wires.forEach((wire, k) => {
+    for (const other of wires.slice(0, k)) {
+      if (other.from === wire.from) continue;
+      for (const p of segments(wire.points)) for (const q of segments(other.points)) {
+        if (!meets(p, q) && !overlap(p, q)) continue;
+        const [across, up] = goesAcross(p) ? [p, q] : [q, p];
+        found.add([wire.from, other.from].sort().join() + `:${up[0].x},${across[0].y}`);
+      }
+    }
+  });
+  return found.size;
+}
+
 // ---- Paths placed by hand ----
 
 // A wire that was dragged keeps its `bends`: where its pieces between the first and the last lie,
@@ -102,7 +133,7 @@ export function pathThrough(from, to, bends) {
 }
 
 // The bends of a path as drawn.
-function bendsOf(points) {
+export function bendsOf(points) {
   if (points.length === 2) return [(points[0].x + points[1].x) / 2];       // one straight piece
   return points.slice(1, -2).map((p, k) => k % 2 === 0 ? p.x : p.y);
 }

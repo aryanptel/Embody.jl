@@ -167,5 +167,8 @@ The following conventions apply to the code:
 
 Embody is developed by [Aryan Patel](https://aryanptel.github.io/) and released under the [MIT licence](LICENSE).
 
+The editor includes the layout library [elkjs](https://github.com/kieler/elkjs) 0.12.2, unchanged, in the file `editor/elk.bundled.js`. It
+has its own licence, the [Eclipse Public License 2.0](editor/elk.LICENSE.md), and its source code is available at the address above.
+
 It is an independent project and is not affiliated with or endorsed by MathWorks. MATLAB and Simulink® are registered trademarks of
 The MathWorks, Inc.

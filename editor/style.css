@@ -113,9 +113,9 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 [data-state=running] #state::before { background: #ffc857; }
 
 /* With less room, the best known buttons lose their words. Their titles still say what they do. */
-@media (max-width: 1500px) { #top-bar .tools > button > span { display: none; } }
-@media (max-width: 1340px) { #brand strong, .setting i { display: none; } #top-bar, #simulation { gap: 8px; } }
-@media (max-width: 1200px) { #file-name { visibility: hidden; } #tools b { display: none; } .quiet { width: 92px; padding: 4px 2px; } #top-bar { gap: 6px; padding: 0 8px; } #top-bar > .tools + .tools { padding-left: 6px; } #top-bar .tools > button { padding: 0 6px; } #solver { width: 112px; padding: 4px 2px; } .setting { gap: 4px; } .setting input:not(.switch) { width: 52px; padding: 4px 6px; } }
+@media (max-width: 1640px) { #top-bar .tools > button > span { display: none; } }
+@media (max-width: 1440px) { #brand strong, .setting i { display: none; } #top-bar, #simulation { gap: 8px; } }
+@media (max-width: 1240px) { #file-name { visibility: hidden; } #tools b, #tools .open-mark { display: none; } #run { width: 68px; } .quiet { width: 92px; padding: 4px 2px; } #top-bar { gap: 6px; padding: 0 8px; } #top-bar > .tools + .tools { padding-left: 6px; } #top-bar .tools > button { padding: 0 6px; } #solver { width: 112px; padding: 4px 2px; } .setting { gap: 4px; } .setting input:not(.switch) { width: 48px; padding: 4px 5px; } }
 @container (max-width: 760px) { #diagram-bar .tools span { display: none; } }
 
 /* The diagram */

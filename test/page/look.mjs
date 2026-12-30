@@ -107,7 +107,7 @@ await check("a test of C code asks for a subsystem", async () => {
 
 await check("nothing is cut off in a small window", async () => {
   await page.selectOption("#solver", "rk4");       // shows the step too
-  for (const width of [1024, 1130, 1280, 1350, 1510, 1920]) {
+  for (const width of [1024, 1130, 1280, 1450, 1650, 1920]) {
     await page.setViewportSize({ width, height: 720 });
     assert.deepEqual(await page.evaluate(() => ["top-bar", "toolbar", "diagram-bar"].filter(id => { const bar = document.getElementById(id); return bar.scrollWidth > bar.clientWidth; })), [], `at ${width}`);
   }

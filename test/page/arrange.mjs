@@ -62,10 +62,11 @@ await check("a single click opens no menu", async () => {
   await page.waitForTimeout(500);           // or it would count for the next double-click
 });
 
-for (const example of ["fly_aircraft", "six_dof_aircraft"]) await check(`${example} gets fewer crossings, and one undo takes it back`, async () => {
+// With the most crossings that may be left. The ports of fly_aircraft are in an order that makes some unavoidable.
+for (const [example, most] of [["fly_aircraft", 6], ["six_dof_aircraft", 0]]) await check(`${example} gets fewer crossings, and one undo takes it back`, async () => {
   await show(example);
   const old = await documentText(), [before, after] = await arrange(), text = await documentText();
-  assert.ok(after < before / 2, `${before} crossings became ${after}`);
+  assert.ok(after < before && after <= most, `${before} crossings became ${after}`);
   assert.equal(meaning(text), meaning(old));
   const all = await boxes();
   for (const a of all) for (const b of all) {

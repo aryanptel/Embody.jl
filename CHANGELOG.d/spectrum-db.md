@@ -1,0 +1,1 @@
+- The spectrum of a signal can be shown in dB, with a logarithmic frequency axis

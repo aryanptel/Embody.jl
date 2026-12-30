@@ -94,7 +94,7 @@ Both windows have the same tools:
 | Hide a line | Click its name |
 | Read values and times exactly | **Cursors**: drag the two lines, or type their times |
 | Measure | **Measure**: minimum, maximum, mean, RMS, standard deviation, peak to peak, rise time, settling time and overshoot, of what is on screen or between the cursors |
-| See frequencies | **Spectrum**, of the same part. The average, at 0 Hz, is left out |
+| See frequencies | **Spectrum**, of the same part. The average, at 0 Hz, is left out. **dB** makes both axes logarithmic, to show weak frequencies beside strong ones, down to 120 dB below the highest peak. 0 dB is an amplitude of 1 |
 | Compare with an earlier run | Choose it in the list. **Difference** plots the latest run minus the earlier one. The last five runs are kept |
 | Save | **Save…**: the numbers as CSV, or a picture on white for a document |
 

@@ -9,6 +9,7 @@ export const setRuns = list => { runs = list; };
 export const followRun = (from, to) => Object.assign(runs.at(-1) ?? {}, { from, to });
 
 const MOST_LISTED = 300;
+const DEEPEST = 1e-6;       // of the highest peak, 120 dB below it: the least shown in dB
 const MEASURES = [["minimum", "Min"], ["maximum", "Max"], ["mean", "Mean"], ["rms", "RMS"], ["std", "Std dev"], ["peak_to_peak", "Peak to peak"]];
 const STEP_MEASURES = [["rise_time", "Rise (s)"], ["settling_time", "Settling (s)"], ["overshoot", "Overshoot (%)"]];
 let views = 0;
@@ -38,7 +39,7 @@ function download(name, blob) {
 export function signalView({ signals = [], layout = "overlay", choose = false, compare = "none", onStatus, onTable }) {
   const id = ++views;
   const zooms = { time: null, spectrum: null };     // null shows everything
-  let blockLayout = layout, kind = "time", cursors = null, measuring = false, difference = false;
+  let blockLayout = layout, kind = "time", cursors = null, measuring = false, difference = false, decibels = false;
   let following = false, panes = [], shown = [], complete = false, request = 0, timer, measureTimer, gesture = null;
   const hidden = new Set(), heights = new Map();    // lines switched off, and limits chosen by zooming, for each plot
 
@@ -73,12 +74,28 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   function acrossRange() {
     if (kind === "time") return timeRange();
     if (zooms.spectrum) return zooms.spectrum;
-    // As far as there is anything to see.
-    let last = 0, top = 0;
+    // As far as there is anything to see, which in dB is much weaker.
+    let last = -Infinity, top = 0;
     const lines = shown.flatMap(p => p.lines).filter(l => !hidden.has(l.key));
-    for (const { values } of lines) for (const v of values) top = Math.max(top, v ?? 0);
-    for (const { across, values } of lines) values.forEach((v, k) => { if (v > top / 100) last = Math.max(last, across[k]); });
-    return [0, (last || 1) * 1.4];
+    for (const { amplitudes } of lines) for (const v of amplitudes) top = Math.max(top, v ?? 0);
+    const least = top / (decibels ? 1e4 : 100);
+    for (const { across, amplitudes } of lines) amplitudes.forEach((v, k) => { if (v > least) last = Math.max(last, across[k]); });
+    if (!decibels) return [0, last > 0 ? last * 1.4 : 1.4];
+    const first = Math.min(...lines.map(line => line.across[0] ?? 0));
+    return last >= first ? [first, last + Math.log10(1.4)] : [0, 1];
+  }
+
+  // The numbers to draw for a spectrum. In dB, `across` holds the exponents of the frequencies, for a logarithmic axis. Zeros and rounding errors would stretch an axis in dB without end.
+  function scaleSpectrum() {
+    if (kind !== "spectrum") return;
+    for (const { lines } of shown) {
+      const top = lines.reduce((most, line) => line.amplitudes.reduce((a, v) => Math.max(a, v ?? 0), most), 0);
+      const least = (top || 1) * DEEPEST;
+      for (const line of lines) {
+        line.across = decibels ? line.frequencies.map(Math.log10) : line.frequencies;
+        line.values = !decibels ? line.amplitudes : line.amplitudes.map(v => v === null ? null : 20 * Math.log10(Math.max(v, least)));
+      }
+    }
   }
 
   // ---- Asking Julia ----
@@ -112,10 +129,12 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
         if (pane.lines.length === MOST_LINES) continue;
         // The average, at frequency 0, would hide the rest.
         const skip = wanted === "spectrum" ? 1 : 0;
+        const values = line.values.slice(skip), across = (series[k].time ?? series[k].frequency).slice(skip);
         pane.lines.push({ key: `${item.run} ${item.minus} ${item.signal} ${line.label}`, label: item.label + line.label + item.after,
-          across: (series[k].time ?? series[k].frequency).slice(skip), values: line.values.slice(skip) });
+          across, values, frequencies: across, amplitudes: values });
       }
     });
+    scaleSpectrum();
     makePanes();
     draw();
   }
@@ -150,6 +169,14 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     time: button("Time", "Plot against time", () => setKind("time")),
     spectrum: button("Spectrum", "How strong each frequency is", () => setKind("spectrum")),
   };
+  const decibelButton = button("dB", "Amplitudes in decibels and a logarithmic frequency axis, to see weak frequencies beside strong ones. 0 dB is an amplitude of 1", () => {
+    decibels = !decibels;
+    heights.clear();
+    zooms.spectrum = null;
+    scaleSpectrum();
+    mark();
+    draw();
+  });
   const fitButton = button("Fit", "Show everything (double-click the plot)", () => fit());
   const cursorButton = button("Cursors", "Two lines to drag, to read values and time differences", () => {
     const [from, to] = timeRange();
@@ -174,11 +201,13 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     choose && html("div", { class: "signal-side" }, search, list),
     html("div", { class: "signal-main" },
       html("div", { class: "signal-bar", role: "toolbar", "aria-label": "Plot tools" }, html("span", { class: "tabs", role: "group", "aria-label": "Plot" }, tabs.time, tabs.spectrum),
-        fitButton, cursorButton, measureButton, layoutPick, comparePick, differenceLabel, savePick),
+        decibelButton, fitButton, cursorButton, measureButton, layoutPick, comparePick, differenceLabel, savePick),
       plots, table));
 
   function mark() {
     for (const [name, tab] of Object.entries(tabs)) tab.setAttribute("aria-pressed", name === kind);
+    decibelButton.hidden = kind !== "spectrum";
+    decibelButton.setAttribute("aria-pressed", decibels);
     cursorButton.setAttribute("aria-pressed", cursors !== null);
     measureButton.setAttribute("aria-pressed", measuring);
   }
@@ -272,7 +301,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
       ...(total > lines.length ? [html("span", {}, `Showing ${lines.length} of ${total} lines`)] : []));
     chart.replaceChildren();
     chart.setAttribute("aria-label", `Plot of ${lines.map(l => l.label).join(", ") || "nothing yet"}`);
-    const frame = pane.frame = drawFrame(chart, range, ...limits(k, range), { xLabel: !last ? "" : kind === "time" ? "Time (s)" : "Frequency (Hz)", yLabel: kind === "spectrum" && "Amplitude" });
+    const frame = pane.frame = drawFrame(chart, range, ...limits(k, range), { xLabel: !last ? "" : kind === "time" ? "Time (s)" : "Frequency (Hz)", yLabel: kind === "spectrum" && (decibels ? "Amplitude (dB)" : "Amplitude"), log: kind === "spectrum" && decibels });
     if (!frame) return;
     const clip = `clip-${id}-${k}`;
     chart.append(svg("clipPath", { id: clip }, svg("rect", { x: frame.left, y: frame.top, width: frame.right - frame.left, height: frame.bottom - frame.top })));
@@ -312,17 +341,17 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
       if (!pane.frame) continue;
       pane.crosshair.setAttribute("visibility", x === undefined ? "hidden" : "visible");
       if (x !== undefined) for (const end of ["x1", "x2"]) pane.crosshair.setAttribute(end, pane.frame.x(x));
-      shown[pane.k].lines.forEach((line, i) => { pane.readouts[i].textContent = kind === "spectrum" && x === undefined ? "" : show(valueAt(line, at)); });
+      shown[pane.k].lines.forEach((line, i) => { pane.readouts[i].textContent = kind === "spectrum" && x === undefined ? "" : show(valueAt(line, at)) + (kind === "spectrum" && decibels ? " dB" : ""); });
     }
     const any = shown.some(p => p.lines.length > 0);
     onStatus(any || !runs.length ? "" : choose && !signals.length ? "Choose signals on the left" : "These signals are not in the latest run",
-      !any ? "" : kind === "time" ? `T = ${show(at)}` : x === undefined ? "" : `${show(at)} Hz`);
+      !any ? "" : kind === "time" ? `T = ${show(at)}` : x === undefined ? "" : `${show(decibels ? 10 ** at : at)} Hz`);
   }
 
   // ---- Zooming and moving ----
 
   function setAcross(from, to) {
-    const [first, last] = kind === "time" ? wholeTime() : [0, Infinity];
+    const [first, last] = kind === "time" ? wholeTime() : [decibels ? -Infinity : 0, Infinity];
     const least = Math.max(1e-9, Math.abs(to) * 1e-9), wide = Math.max(least, Math.min(to - from, last - first));
     from = Math.min(Math.max(first, from), last - wide);
     zooms[kind] = kind === "time" && wide >= last - first ? null : [from, from + wide];

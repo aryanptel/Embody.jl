@@ -167,7 +167,8 @@ function listen_on(address, port)
         ReentrantLock(), UInt8[], nothing, 0, nothing)
     errormonitor(@async while isopen(socket)
         try
-            # Julia 1.10 would wait for ever if it began to receive in the middle of sending from the same socket.
+            # Julia 1.10 waited for ever if it began to receive in the middle of sending from the same socket.
+            # Later versions have not been checked for this, so the lock stays.
             lock(() -> nothing, link.sending)
             sender, packet = recvfrom(socket)
             lock(() -> (link.packet = packet; link.sender = sender; link.count += 1), link.lock)

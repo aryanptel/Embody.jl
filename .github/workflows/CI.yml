@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["1.10", "1"]
+        version: ["1"]      # the latest release. Once that is 1.14, add "1.13", the oldest supported version
         os: [ubuntu-latest, windows-latest]
         tests: [heavy, others]      # see test/runtests.jl
     steps:
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        version: ["1.10", "1"]
+        version: ["1"]      # as above
         os: [ubuntu-latest, windows-latest]
     steps:
       - name: Have all tests passed, on every system?

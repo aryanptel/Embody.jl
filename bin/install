@@ -39,12 +39,8 @@ except that packages and precompiled files are added to the Julia depot.
   -h, --help show this message
 
 This repository differs from the usual ones in these points:
-  - The package also works with older Julia versions, from the one in Project.toml on,
-    but there are no default manifests for them. Use this instead, which installs the
-    newest allowed package versions:
-    julia --project -e 'using Pkg; Pkg.instantiate()'
   - The examples use the environment of the package. Only examples/kite has its own.
-    It is not installed, because it needs Julia 1.13 and many other packages. Use:
+    It is not installed, because it needs many other packages. Use:
     julia --project=examples/kite -e 'using Pkg; Pkg.instantiate()'
   - The tests have no environment of their own that could be precompiled. With -i
     you can run them, which installs what they need.
@@ -218,7 +214,7 @@ if $interactive; then
         fi
     fi
 
-    # The global environment is the default one, e.g. ~/.julia/environments/v1.12
+    # The global environment is the default one, e.g. ~/.julia/environments/v1.13
     if ! julia --startup-file=no -e 'using Pkg; Pkg.activate(; io=devnull)
             exit(haskey(Pkg.project().dependencies, "Revise") ? 0 : 1)' &> /dev/null &&
             ask y "Install Revise in the global environment of Julia $(active_julia)?"; then
@@ -289,10 +285,8 @@ done
 # Resolve, instantiate and precompile the environment in the given folder
 install_env() {
     echo "Instantiating and precompiling the environment in $1 ..."
-    # Julia 1.10 does not know [sources], which tells docs/ where this package is
     julia --startup-file=no --project="$1" -e 'using Pkg
-        VERSION < v"1.11" && ARGS[1] != "." && Pkg.develop(path=".")
-        Pkg.resolve(); Pkg.instantiate(); Pkg.precompile(; strict=true)' "$1"
+        Pkg.resolve(); Pkg.instantiate(); Pkg.precompile(; strict=true)'
 }
 
 install_env .

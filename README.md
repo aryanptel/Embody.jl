@@ -34,7 +34,7 @@ with many simulation runs.
 
 ## Install
 
-Embody requires [Julia](https://julialang.org/downloads/) 1.10 or later. It can be installed from the Julia prompt:
+Embody requires [Julia](https://julialang.org/downloads/) 1.13 or later. It can be installed from the Julia prompt:
 
 ```julia
 using Pkg

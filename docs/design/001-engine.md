@@ -238,7 +238,7 @@ Models are saved as TOML with a `format_version`, by `save_model` and the editor
 | 2 | Algebraic loops | Report an error | Some valid models need a delay or rearranging |
 | 3 | Unit mismatches | Error, with no conversion | Safer, but `deg` to `rad` needs an explicit block |
 | 4 | Model evaluation | One rate-aware engine using DifferentialEquations.jl solvers | Less automatic simplification than ModelingToolkit |
-| 5 | Oldest Julia version | 1.10 | Cannot use features from newer versions |
+| 5 | Oldest Julia version | 1.13 | Faster tests and no workarounds for old versions, but users of older versions have to update Julia |
 
 ## 7. How we know it works
 

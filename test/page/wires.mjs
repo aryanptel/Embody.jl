@@ -128,8 +128,8 @@ await check("a wire cannot be pulled back into its own block", async () => {
   await drag(middle(moved, 1), -150, 0);
   const now = await points("e.in1");
   assert.ok(now[1].x > now[0].x, JSON.stringify(now));
-  await page.keyboard.press("Control+z");
-  assert.deepEqual(await points("e.in1"), moved);
+  assert.deepEqual(now, moved);
+  assert.equal(await page.locator(".name-box").count(), 0);      // the drag cancelled before was not a click
 });
 
 await check("a straight wire gets a detour", async () => {

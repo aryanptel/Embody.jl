@@ -98,6 +98,7 @@ h2 { font-size: 12px; font-weight: 600; margin: 10px 0 4px; border-bottom: 1px s
 .wire-size { font: 10px Arial, sans-serif; fill: #444; }
 .signal-name { font: 11px Arial, sans-serif; fill: #17395e; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .name-box { position: absolute; width: 130px; z-index: 5; }
+.corner { fill: #fff; stroke: var(--accent); }
 .pending { fill: none; stroke: var(--error); stroke-width: 1.4; stroke-dasharray: 6 4; }
 .pending.ready { stroke: #000; stroke-dasharray: none; }
 .target { fill: none; stroke: var(--halo); stroke-width: 3; }

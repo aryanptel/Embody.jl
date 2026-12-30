@@ -1,7 +1,7 @@
 // The diagram: drawing it, and everything done to it with the mouse.
 import { byId, svg, toast } from "./dom.js";
 import { addBlock, app, commit, connect, connectToScope, findBlock, place, portsOf, problemsHere, setBends, shiftBends, signalName, snapshot, split, wiresWithin, wireTo } from "./model.js";
-import { allPorts, boxOf, drawBlock, GRID, portPosition } from "./shapes.js";
+import { allPorts, boxOf, drawBlock, GRID, portPosition, setSize } from "./shapes.js";
 import { openNameBox, openPointMenu, pointMark, pointOn } from "./points.js";
 import { branchPoints, goesAcross, movePiece, pathThrough, route, segments } from "./routing.js";
 
@@ -78,6 +78,11 @@ export function draw() {
   } else if (gesture?.kind === "marquee") {
     overlay.push(svg("rect", { class: "marquee", ...area(gesture.start, gesture.point), "stroke-width": 1 / view.scale }));
   }
+  if (sizable()) {
+    const { x, y, w, h } = boxOf(sizable()), side = 6 / view.scale;
+    for (const cx of [x, x + w]) for (const cy of [y, y + h])
+      overlay.push(svg("rect", { class: "corner", x: cx - side / 2, y: cy - side / 2, width: side, height: side, "stroke-width": 1 / view.scale }));
+  }
   byId("zoom-level").textContent = `${Math.round(view.scale * 100)}%`;
   canvas.replaceChildren(
     svg("g", { transform: `translate(${view.x} ${view.y}) scale(${view.scale})` },
@@ -109,9 +114,23 @@ const findBlockAt = (point, margin = 0) => app.doc.blocks.findLast(block => {
   return point.x >= b.x + margin && point.x <= b.x + b.w - margin && point.y >= b.y + margin && point.y <= b.y + b.h - margin;
 });
 
+// The block whose corners can be dragged: the only one selected.
+const sizable = () => app.selection.size === 1 && !app.wire ? findBlock([...app.selection][0]) : undefined;
+
+function findCorner(point) {
+  const block = sizable();
+  if (!block) return null;
+  const { x, y, w, h } = boxOf(block), reach = Math.min(near(6), Math.max(5, Math.min(w, h) / 4));      // the middle still moves it
+  const left = Math.abs(point.x - x) <= reach, top = Math.abs(point.y - y) <= reach;
+  if (!left && Math.abs(point.x - x - w) > reach || !top && Math.abs(point.y - y - h) > reach) return null;
+  return { block, left, top, x, y, w, h };
+}
+
 // What pressing the mouse here would act on. Ports are taken from outside a block
 // or just within its edge, so that small blocks can still be picked up.
 function under(point) {
+  const corner = findCorner(point);
+  if (corner) return { corner, block: corner.block };
   const port = findBlockAt(point, 3) ? null : findPort(point);
   const block = port ? null : findBlockAt(point) ?? findBlockAt(point, -near(3));
   return { port, block, wire: port || block ? null : findWireAt(point) };
@@ -172,18 +191,19 @@ canvas.addEventListener("pointerdown", event => {
     gesture = { kind: "pan", x: event.clientX - view.x, y: event.clientY - view.y, startX: event.clientX, startY: event.clientY, wire: event.button === 2 ? under(point).wire : null };
     return;
   }
-  const { port, block, wire } = under(point);
+  const { corner, port, block, wire } = under(point);
   if (port) {
     gesture = { kind: "wire", port, point, target: null, from: point };
   } else if (block) {
-    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    const adds = event.shiftKey || event.ctrlKey || event.metaKey;
+    if (adds) {
       if (!app.selection.delete(block.name)) app.selection.add(block.name);
     } else if (!app.selection.has(block.name)) {
       app.selection = new Set([block.name]);
     }
     app.wire = null;
-    gesture = { kind: "move", start: point, before: snapshot(), wires: wiresWithin(app.selection),
-      blocks: [...app.selection].map(name => ({ name, x: place(name).x, y: place(name).y })), clicked: block.name };
+    gesture = { kind: "move", corner: adds ? null : corner, start: point, before: snapshot(), wires: wiresWithin(app.selection),
+      blocks: [...app.selection].map(name => ({ name, ...place(name) })), clicked: block.name };
     app.onChange();
   } else if (wire) {
     app.selection.clear();
@@ -206,13 +226,19 @@ canvas.addEventListener("pointerdown", event => {
 canvas.addEventListener("pointermove", event => {
   const point = toModel(event);
   if (!gesture) {
-    const { port, block, wire } = under(point);
-    canvas.style.cursor = port ? "crosshair" : block ? "move" : !wire ? "default" : goesAcross(pieceAt(wire, point).piece) ? "ns-resize" : "ew-resize";
+    const { corner, port, block, wire } = under(point);
+    canvas.style.cursor = corner ? (corner.left === corner.top ? "nwse-resize" : "nesw-resize") : port ? "crosshair" : block ? "move" : !wire ? "default" : goesAcross(pieceAt(wire, point).piece) ? "ns-resize" : "ew-resize";
     return;
   }
   if (gesture.kind === "pan") {
     view.x = event.clientX - gesture.x;
     view.y = event.clientY - gesture.y;
+  } else if (gesture.kind === "move" && gesture.corner) {
+    const { block, left, top, x, y, w, h } = gesture.corner, dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
+    const size = setSize(block, w + (left ? -dx : dx), h + (top ? -dy : dy));
+    // The opposite corner stays where it is.
+    Object.assign(place(block.name), { x: left ? x + w - size.w : x, y: top ? y + h - size.h : y });
+    gesture.moved ||= size.w !== w || size.h !== h;
   } else if (gesture.kind === "move") {
     const dx = snap(point.x - gesture.start.x), dy = snap(point.y - gesture.start.y);
     for (const b of gesture.blocks) Object.assign(place(b.name), { x: b.x + dx, y: b.y + dy });
@@ -292,8 +318,9 @@ export const busyWithMouse = () => gesture !== null;
 // Returns whether there was one.
 export function cancelGesture() {
   const was = gesture !== null;
+  if (was) lastClick = {};      // or the next press would count as a double-click
   if (gesture?.kind === "move") {
-    for (const b of gesture.blocks) Object.assign(place(b.name), { x: b.x, y: b.y });
+    for (const { name, ...at } of gesture.blocks) app.doc.layout[name] = at;
     for (const { to, bends } of gesture.wires) setBends(to, bends);
   }
   if (gesture?.kind === "bend") for (const { to, bends } of gesture.pieces) setBends(to, bends);

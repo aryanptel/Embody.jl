@@ -508,8 +508,9 @@ function print_level(io, doc, path)
     layout = get(doc, "layout", Dict{String, Any}())
     for name in (get(block, "name", "") for block in blocks)
         haskey(layout, name) &&
-            print_table(io, "[$(path)layout.$(toml_key(name))]", layout[name]; order = [
-                "x", "y"])
+            print_table(io, "[$(path)layout.$(toml_key(name))]",
+                layout[name]; order = [
+                    "x", "y", "width", "height"])
     end
 end
 

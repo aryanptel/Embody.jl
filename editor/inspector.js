@@ -1,6 +1,6 @@
 // The panel on the right: settings of the selected block, or of the model.
 import { byId, control, html } from "./dom.js";
-import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, nameSignal, problemWithName, rename, setBends, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
+import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, nameSignal, place, problemWithName, rename, setBends, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
 import { POINT_TYPES, pointChoice, setPoint } from "./points.js";
 import { formatValue, NAME, parseValue, placeholder } from "./values.js";
 
@@ -10,14 +10,14 @@ let openReference = () => {};       // set by main.js, because it starts another
 export const onOpenReference = action => { openReference = action; };
 
 const SHORTCUTS = [["Drag port to port", "Connect"], ["Double-click", "Parameters, scope or contents"], ["Wheel", "Zoom"],
-  ["Right-drag", "Move the view"], ["Drag wire", "Move that part of it"], ["Double-click wire", "Name the signal"], ["Right-click wire", "Name, linear analysis point"], ["Shift+click", "Select several"], ["F", "Flip"], ["Ctrl+G", "Group into a subsystem"], ["Esc", "Leave a subsystem"], ["Delete", "Delete"],
+  ["Right-drag", "Move the view"], ["Drag corner", "Change the size of a selected block"], ["Drag wire", "Move that part of it"], ["Double-click wire", "Name the signal"], ["Right-click wire", "Name, linear analysis point"], ["Shift+click", "Select several"], ["F", "Flip"], ["Ctrl+G", "Group into a subsystem"], ["Esc", "Leave a subsystem"], ["Delete", "Delete"],
   ["Ctrl+C, V, D", "Copy, paste, duplicate"], ["Ctrl+Z, Y", "Undo, redo"], ["Ctrl+Enter", "Run"], ["Space", "Fit to window"]];
 
 export function drawInspector() {
   const block = app.selection.size === 1 && !app.wire ? findBlock([...app.selection][0]) : null;
   const messages = block ? app.problems.filter(p => p.blocks.includes(fullName(block.name))).map(p => p.message) : [];
   // Rebuild only when something shown here has changed, to keep what is being typed.
-  const now = JSON.stringify([block, messages, app.place, app.selection.size, app.wire, app.path, app.root.linear_points, app.wire && app.doc.connections, !block && app.root.variables, !block && app.root.name,
+  const now = JSON.stringify([block, block && hasSize(block), messages, app.place, app.selection.size, app.wire, app.path, app.root.linear_points, app.wire && app.doc.connections, !block && app.root.variables, !block && app.root.name,
     !block && [app.workspace, app.sharesWorkspace, usedFromWorkspace()]]);
   if (now === shown) return;
   shown = now;
@@ -60,6 +60,8 @@ function checkName(name, taken) {
   if (taken) throw new Error(`"${name}" is already used`);
 }
 
+const hasSize = block => ["width", "height"].some(key => key in place(block.name));
+
 function blockPanel(block, messages) {
   const type = typeOf(block);
   return [
@@ -73,10 +75,12 @@ function blockPanel(block, messages) {
     isSubsystem(block) && html("button", { onclick: () => { enter([...app.path, block.name]); app.onChange(); } }, "Open"),
     isReference(block) && block.file && html("button", { onclick: () => openReference(block) }, "Open in its own window"),
     isReference(block) && app.place === "unknown" && html("p", {}, "The folder of this model is not known, so its files are looked for in Julia's "
-      + "current folder. To use the folder of the model, open it with open_editor(\"model.toml\")."),
+      + "current folder. To use the folder of the model, open it at the Julia prompt with open_editor(\"path/to/model.toml\")."),
     ...(type?.settings ?? []).map(s => field(s.label, s.help, textBox("set-" + s.name, formatValue(block[s.name] ?? s.default, s.kind),
       text => { changeSettings(block.name, { [s.name]: parseValue(text, s.kind) }); },
       { options: s.options, placeholder: placeholder(s) }))),
+    hasSize(block) && html("button", { onclick: () => edit(() => { delete place(block.name).width; delete place(block.name).height; }),
+      title: "Forget the size this block was dragged to" }, "Automatic size"),
   ].filter(Boolean);
 }
 

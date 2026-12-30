@@ -90,6 +90,10 @@ function drawProblems() {
       p.blocks.length || inWire ? html("button", { class: "link", onclick: choose }, where + p.message) : html("span", {}, p.message),
       inWire && html("button", { onclick: remove }, "Remove wire"));
   }));
+  if (file?.name && app.place === "unknown" && app.problems.some(p => /there is no file/.test(p.message))) {
+    panel.append(html("div", { class: "problem" }, html("span", {}, "The browser does not tell Embody the folder of this model. To use the files beside it, open it at the Julia prompt: "
+      + `open_editor("path/to/${file.name}")`)));
+  }
 }
 
 function drawLibrary() {
@@ -238,12 +242,13 @@ const pickers = "showOpenFilePicker" in window;     // Edge and Chrome
 const fileTypes = { types: [{ description: "Embody model", accept: { "application/toml": [".toml"] } }] };
 const mayDiscard = () => !wouldLose() || confirm("Discard the unsaved changes to this model?");
 
-function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false) {
+function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false, modelPath = null) {
   if (app.linked && !linked) toast("This window no longer shows the model of the workspace. That model stays as it was.", 6);
   app.linked = linked;
   app.behind = false;
   file = newFile;
   app.place = place;
+  app.modelPath = modelPath;
   modelOfRun = null;
   canContinue = false;
   setResults([]);
@@ -254,8 +259,12 @@ function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked =
 }
 
 async function openText(text, newFile) {
-  show((await call("parse", { text })).document, newFile);
+  const { document: doc } = await call("parse", { text }), path = await findFile(newFile.name, text);
+  show(doc, newFile, path ? "file" : "unknown", false, path);
 }
+
+// The browser does not tell this page the folder of a file, so Julia looks for it.
+const findFile = async (name, text) => (await call("find_file", { name, text })).path;
 
 async function open() {
   if (!mayDiscard()) return;
@@ -298,6 +307,7 @@ async function writeTo(handle) {
   const stream = await handle.createWritable();
   await stream.write(text);
   await stream.close();
+  return text;
 }
 
 async function saveAs() {
@@ -306,9 +316,10 @@ async function saveAs() {
   if (pickers) {
     const handle = await window.showSaveFilePicker({ suggestedName, ...fileTypes });
     const state = snapshot();
-    await writeTo(handle);
+    const text = await writeTo(handle);
     file = { handle, name: handle.name };
-    app.place = "unknown";
+    app.modelPath = await findFile(handle.name, text);
+    app.place = app.modelPath ? "file" : "unknown";
     markSaved(state);
     toast("Saved.", 1.5);
   } else {

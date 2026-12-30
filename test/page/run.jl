@@ -72,6 +72,43 @@ x = 540
 y = 300
 """
 
+# Change the size of blocks of several shapes. Each entry has a name, a position, a type and settings.
+blocks = [
+    ("s", 60, 60, "Step", ""), ("sine", 60, 240, "Sine", ""), (
+        "clock", 60, 420, "Clock", ""),
+    ("e", 220, 60, "Sum", "signs = \"+-\""), ("k", 340, 60, "Gain", "k = 0.123456789"),
+    ("x", 560, 60, "Integrator", ""), ("m", 720, 60, "Mux", "inputs = 3"),
+    ("view", 860, 60, "Scope", "size = [3]"), ("tag", 220, 420, "Goto", "tag = \"time\""),
+    ("tf", 340, 260, "TransferFunction", "num = [1.0]\nden = [1.0, 2.0, 3.0]"),
+    ("choice", 560, 260, "Switch", "")]
+wires = ["s.out" => "e.in1", "x.out" => "e.in2",
+    "e.out" => "k.in", "k.out" => "x.in", "x.out" => "m.in1",
+    "sine.out" => "m.in2", "clock.out" => "m.in3", "m.out" => "view.in", "clock.out" => "tag.in",
+    "sine.out" => "tf.in", "tf.out" => "choice.in1", "s.out" => "choice.control", "clock.out" => "choice.in2"]
+path = joinpath(mktempdir(), "sizes.toml")
+open(path, "w") do io
+    println(io, "format_version = 1\nname = \"sizes\"")
+    for (name, x, y, type, settings) in blocks
+        println(io, "[[blocks]]\nname = \"$name\"\ntype = \"$type\"\n$settings")
+        println(io, "[layout.$name]\nx = $x\ny = $y")
+    end
+    for (from, to) in wires
+        println(io, "[[connections]]\nfrom = \"$from\"\nto = \"$to\"")
+    end
+end
+session = Embody.start_editor(path)
+try
+    run(`node $(joinpath(@__DIR__, "size.mjs")) $(Embody.editor_url(session)) $path`)
+    # Julia reads what the page saved, and keeps the sizes.
+    copyPath = joinpath(mktempdir(), "copy.toml")
+    save_model(copyPath, load_model(path))
+    sizes(file) = filter(line -> startswith(line, r"width|height"), readlines(file))
+    isempty(sizes(path)) && error("the page saved no sizes")
+    sizes(copyPath) == sizes(path) || error("`save_model` lost the sizes of the blocks")
+finally
+    close(session)
+end
+
 path = joinpath(mktempdir(), "wires.toml")
 write(path, MODEL)
 session = Embody.start_editor(path)
@@ -87,5 +124,20 @@ try
     lines(copyPath) == lines(path) || error("`save_model` lost the paths of the wires")
 finally
     close(session)
+end
+
+# Open a model that uses another file, from the file window of the browser.
+examples = joinpath(pkgdir(Embody), "examples")
+mktempdir() do folder
+    write(joinpath(folder, "lost.toml"),
+        replace(read(joinpath(examples, "autopilot_modes.toml"), String), "autopilot_modes" => "lost"))
+    session = Embody.start_editor()
+    try
+        cd(pkgdir(Embody)) do
+            run(`node $(joinpath(@__DIR__, "open.mjs")) $(Embody.editor_url(session)) $(joinpath(examples, "autopilot_modes.toml")) $(joinpath(folder, "lost.toml"))`)
+        end
+    finally
+        close(session)
+    end
 end
 println("The page of the editor works.")

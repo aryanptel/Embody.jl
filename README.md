@@ -5,25 +5,25 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green.svg)](LICENSE)
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
-SimulationLink is a block-diagram simulator for control systems and flight dynamics, written in Julia. Draw a model
-in the graphical editor or build it in a script, then simulate it, trim it, linearise it, and generate C code for
-its controller.
+SimulationLink is a tool for modelling dynamic systems and designing their controllers, written in Julia. You draw a system as a
+block diagram, simulate it, and then use the same model to find operating points, derive linear models, tune controller gains
+and generate C code. It is made for control engineering and flight dynamics, and suits other dynamic systems as well.
 
 https://github.com/user-attachments/assets/3e8debde-e612-40c1-a052-c89047886f3e
 
 ![The editor, with a motor speed controller and a plot of its result](docs/images/editor.jpg)
 
-## Features
+## What it does
 
-- Continuous and sampled blocks in one model, with vector signals, subsystems and models that use other models
-- Variable-step, stiff and fixed-step solvers, which stop exactly where a signal switches
-- Trim, linearisation, Bode plots and step responses
-- Tuning of controller gains to meet goals such as settling time, overshoot and disk margin
-- C code from sampled controllers, and a software-in-the-loop (SIL) test that compares it with the model
-- Real-time runs with a keyboard or joystick, and links to FlightGear, ArduPilot and other programs over UDP
-- A six degree of freedom aircraft, built from basic blocks, as an example
+- **Modelling.** Continuous and sampled blocks in one model, with vector signals, subsystems, and models that use other models
+- **Simulation.** Variable-step, stiff and fixed-step solvers, which stop exactly where a signal switches
+- **Analysis.** Trim, linearisation, Bode plots and step responses
+- **Controller tuning.** A search for the gains that meet goals such as settling time, overshoot and disk margin
+- **C code.** Code from sampled controllers, and a software-in-the-loop (SIL) test that compares it with the model
+- **Real time.** Runs in step with the clock, with a keyboard or joystick, and links to FlightGear, ArduPilot and other programs over UDP
 
-It is a Julia package: the editor opens from the Julia prompt, and everything it does is also available in code.
+There are two ways to work, and you can mix them. The graphical editor opens in a window from the Julia prompt. Everything it does is also
+available as Julia functions, for scripts, tests and studies with many runs.
 
 ## Install
 
@@ -43,9 +43,10 @@ using SimulationLink
 open_editor()
 ```
 
-Pick **Examples → digital motor control** and press **Run**. A controller that samples every 10 ms brings a DC motor to
-100 rad/s. A load at 1 second slows the motor down, and the controller recovers. Double-click `motor` and `controller` to
-look inside, change `Kp` or `Ki` in the panel on the right, and run it again.
+Pick **Examples → digital motor control** and press **Run**. The model is a DC motor with a digital controller that samples every
+10 ms. The controller brings the motor to 100 rad/s. At 1 second a load slows the motor down, and the controller recovers the speed.
+Double-click `motor` and `controller` to look inside, change `Kp` or `Ki` in the panel on the right, and run it again to see the
+difference.
 
 The editor shares its variables with the Julia prompt. A block can use any variable you define there, and after a run
 `out` holds the results:
@@ -55,11 +56,11 @@ out.time
 out["speed.in"]         # the signal shown by the scope named "speed"
 ```
 
-The [user guide](docs/guide.md#your-first-model) builds a control loop from an empty diagram, step by step.
+To build your own model from an empty diagram, follow [Getting started](docs/guide/gettingStarted.md).
 
 ## The same in code
 
-A step at 1 second, fed into an integrator, gives a ramp:
+This model feeds a step at 1 second into an integrator, which gives a ramp:
 
 ```julia
 using SimulationLink
@@ -77,6 +78,8 @@ save_model("ramp.toml", model)          # a readable text file, which works well
 ```
 
 ## Adding your own models
+
+You are not limited to the blocks in the library:
 
 - For one line of maths, use a `Formula` block, such as `0.5 * rho * V^2 * S`.
 - For a longer calculation, write a Julia function and name it in a `JuliaFunction` block.
@@ -103,32 +106,40 @@ save_model("ramp.toml", model)          # a readable text file, which works well
 
 ## Documentation
 
-- [User guide](docs/guide.md): the editor, solvers, plotting, trimming, C code, and a table of MATLAB equivalents
+- [User guide](docs/guide.md): how to build, run and analyse models, from a first control loop to C code
 - [Examples](examples/features/README.md): one short script for each feature
 - [Block reference](docs/blocks.md): the ports and settings of every block
-- Design notes: [engine](docs/design/001-engine.md), [editor](docs/design/002-editor.md),
-  [C code](docs/design/003-c-code.md), [real time and links](docs/design/004-live.md)
+- Design notes, for those who want to know how it works inside: [engine](docs/design/001-engine.md),
+  [editor](docs/design/002-editor.md), [C code](docs/design/003-c-code.md), [real time and links](docs/design/004-live.md)
 
-## Limits
+If you know MATLAB, start with the [table of equivalent commands](docs/guide/analysis.md#for-matlab-users).
 
-This is an early version, and names and settings may still change. Algebraic loops are reported, not solved. The tests
-run on Windows and Linux, not on macOS, and cover only a small part of the editor's page in the browser.
+## Status and limits
 
-SimulationLink is meant for research, teaching and early design. It is not certified for producing flight software, so
-check its results before you rely on them.
+This is an early version, and names and settings may still change. Please keep these limits in mind:
+
+- Algebraic loops are reported, not solved. The message names the blocks in the loop.
+- `tune` checks stability and margins at one operating point, and refuses models with several sample periods.
+- C code is generated for sampled controllers only.
+- The automatic tests run on Windows and Linux, not on macOS, and cover only a small part of the editor's page in the browser.
+- SimulationLink is meant for research, teaching and early design. It is not certified for producing flight software, so check its results
+  before you rely on them.
 
 Planned next: more complete aircraft models (propulsion, actuators, sensors, wind), autopilots, Monte Carlo studies, and
 an example of the C code on a board.
 
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/aryanptel/SimulationLink.jl/issues). To work on the code,
+Bug reports, questions and ideas are welcome as [issues](https://github.com/aryanptel/SimulationLink.jl/issues). To work on the code,
 clone the repository and run in its folder:
 
 ```
 julia --project=. -e "using Pkg; Pkg.instantiate()"
 julia --project=. -e "using Pkg; Pkg.test()"
 ```
+
+The scripts `bin/install` and `bin/run_julia` do the same with tested package versions, for Julia 1.13 and 1.14. They need Bash, and
+`--help` explains them.
 
 - The editor's page is plain JavaScript in `editor/`. Change a file and reload the window.
 - After changing the settings of a block, run `julia --project=. docs/make_blocks.jl` to update the block reference.

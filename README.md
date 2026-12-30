@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/bd40aacd-8dd9-4a71-8ed3-7532f2f2788d
 - **Simulation.** Variable-step, stiff and fixed-step solvers are available. The solvers locate the exact time at which a signal switches.
 - **Analysis.** Built-in functionality for trim, linearisation, Bode plots and step responses.
 - **Controller tuning.** Controller gains tuning using NOMAD.jl to meet design requirements.
-- **C code generation.** C code generation capability, SIL/PIL verification tool.
+- **C code generation.** C code generation capability, SIL verification tool.
 - **Real-time simulation.** Models can be simulated in real time, with links to FlightGear, ArduPilot and other programs over UDP.
 
 Embody can be used through the graphical editor, through scripts, or through a combination of both. The editor opens in its own window

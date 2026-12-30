@@ -8,10 +8,31 @@
 # The report is shown in the terminal and stored in output/jetls_report.log, replacing the last one.
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+report=output/jetls_report.log
 mkdir -p output
 
 # With more than one thread, JETLS may load GLFW on another thread than thread 1, which fails
 # (https://github.com/aviatesk/JETLS.jl/issues/559)
 # With pipefail, the script still fails if JETLS finds problems.
 set -o pipefail
-jetls --threads=1,0 -- check "$@" . 2>&1 | tee output/jetls_report.log
+status=0
+jetls --threads=1,0 -- check "$@" . 2>&1 | tee "$report" || status=$?
+
+# The statistics are the line "# Analyzed ..." and the next two. Severities that are not shown count, too.
+echo
+awk '
+    /^# Analyzed [0-9]+ file/ { files = $3; first = NR }
+    first && NR > first && /^# (Found|Hidden)/ {
+        if (match($0, /[0-9]+ error/)) errors = substr($0, RSTART) + 0
+        if (match($0, /[0-9]+ warning/)) warnings = substr($0, RSTART) + 0
+    }
+    first && NR == first + 2 { exit }
+    END {
+        if (!first) { print "JETLS did not complete the analysis."; exit }
+        print "Files analysed: " files
+        print "Errors:         " errors + 0
+        print "Warnings:       " warnings + 0
+    }
+' "$report"
+echo "You can find the report at $report"
+exit "$status"

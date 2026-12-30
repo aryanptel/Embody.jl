@@ -5,6 +5,8 @@
 - Embody needs Julia 1.13 or later. Version 0.1.0 is the last one for Julia 1.10 to 1.12
 - In the editor, the size of a block can be changed by dragging a corner
 - **Open** in the editor finds the other files that a model uses
+- `LowPassFilter` has a choice of filter types (Butterworth, Bessel, Chebyshev and FIR), an order and a ripple. The default is still
+  the first-order filter
 
 ## 0.1.0 (2026-12-30)
 

@@ -350,7 +350,10 @@ Inputs: `in`. Outputs: `out`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Cutoff (rad/s) (`cutoff`) | `10.0` | Faster changes are removed |
+| Filter type (`kind`) | `butterworth` | butterworth: even gain. bessel: little overshoot. chebyshev: steeper, with ripple. fir: same delay for all signals, needs a sample time. One of `butterworth`, `bessel`, `chebyshev`, `fir` |
+| Order (`order`) | `1` | Higher is steeper, with more delay. Up to 20; fir up to 1000, and it needs many, such as 50 |
+| Cutoff (rad/s) (`cutoff`) | `10.0` | Faster changes are removed. Gain here: 0.71 for butterworth and bessel, 0.5 for fir, end of the ripple for chebyshev |
+| Ripple (dB) (`ripple`) | `0.1` | How much the gain varies below the cutoff. Only for `chebyshev`, `fir` |
 | Sample time (s) (`period`) | `0.0` | Seconds between samples, or 0 for a continuous filter |
 | Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
 

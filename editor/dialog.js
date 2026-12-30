@@ -1,6 +1,6 @@
 // The settings of one block, in a dialog opened by double-clicking it.
 import { byId, control, html } from "./dom.js";
-import { changeSettings, findBlock, typeOf, usableTags } from "./model.js";
+import { changeSettings, findBlock, isUsed, typeOf, usableTags } from "./model.js";
 import { formatValue, parseValue, placeholder } from "./values.js";
 
 const dialog = byId("dialog");
@@ -14,8 +14,14 @@ export function openDialog(block) {
     const complaint = html("small", { class: "complaint", role: "alert" });
     const input = control(text, setting.options, { id: "dialog-" + setting.name, spellcheck: "false", autocomplete: "off",
       placeholder: placeholder(setting) });
-    return { setting, input, complaint, applied: text };
+    const node = html("div", { class: "field" }, html("label", { for: input.id }, setting.label + ":"), input, html("small", {}, setting.help), complaint);
+    return { setting, input, complaint, node, applied: text };
   });
+  const showUsed = () => {
+    for (const row of rows) row.node.hidden = !isUsed(row.setting, type.settings, other => rows.find(r => r.setting === other).input.value);
+  };
+  for (const row of rows) row.input.addEventListener("change", showUsed);
+  showUsed();
 
   // A From block suggests the tags there are.
   const tags = type.name === "From" && html("datalist", { id: "dialog-tags" }, usableTags().map(tag => html("option", { value: tag })));
@@ -28,7 +34,7 @@ export function openDialog(block) {
     for (const row of rows) {
       row.complaint.textContent = "";
       row.input.classList.remove("wrong");
-      if (row.input.value === row.applied) continue;
+      if (row.node.hidden || row.input.value === row.applied) continue;
       try {
         values[row.setting.name] = parseValue(row.input.value, row.setting.kind);
       } catch (error) {
@@ -40,7 +46,7 @@ export function openDialog(block) {
     if (first) { first.focus(); return false; }
     if (Object.keys(values).length === 0 || !findBlock(name)) return true;
     const problems = await changeSettings(name, values);
-    for (const row of rows) row.applied = row.input.value;
+    for (const row of rows) if (!row.node.hidden) row.applied = row.input.value;
     message.textContent = problems.length ? "⚠ " + problems.join(" ") : "";
     return problems.length === 0;
   }
@@ -50,8 +56,7 @@ export function openDialog(block) {
     html("header", {}, `Block parameters: ${name}`, button("×", () => dialog.close(), { class: "close", "aria-label": "Close" })),
     html("fieldset", {}, html("legend", {}, type.name), type.summary + "."),
     html("fieldset", {}, html("legend", {}, "Parameters"), tags,
-      rows.length === 0 ? "This block has no parameters." : rows.map(({ setting, input, complaint }) => html("div", { class: "field" },
-        html("label", { for: input.id }, setting.label + ":"), input, html("small", {}, setting.help), complaint)), message),
+      rows.length === 0 ? "This block has no parameters." : rows.map(row => row.node), message),
     html("footer", {}, html("button", { class: "primary" }, "OK"), button("Cancel", () => dialog.close()), button("Apply", apply)));
   form.addEventListener("submit", async event => {
     event.preventDefault();

@@ -194,6 +194,8 @@ function sampled_blocks()
             [0 0 1; 0 0 0; 1 0 0], T; x0 = [1, -1]), "ss1" =>
             DiscreteStateSpace(0.9, 1, 2, 0, T),
         "low_pass" => LowPassFilter(5, T; size = V),
+        ("filter_$(kind)_$order$(length(size))" => LowPassFilter(5, T; kind, order, size)
+        for kind in Embody.FILTER_KINDS for order in (1, 2, 5) for size in ((), V))...,
         "relay" => Relay(0.5, -0.4; on_value = 3, off_value = -1), "relays" =>
             Relay(1, -1; size = V),
         ("pid_$j$k" =>

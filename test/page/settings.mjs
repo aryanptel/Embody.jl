@@ -65,4 +65,32 @@ await check("a wrong value is refused with a reason", async () => {
   assert.equal(await hint.count(), 0);
   assert.equal(await page.getByText("use letters, digits and _").count(), 1);
 });
+
+await check("the ripple of a filter is shown only for the types that use it", async () => {
+  await page.locator('.library-item[title^="Smooths a signal, removing"]').click();
+  const kind = page.locator('[data-key="set-kind"]'), ripple = page.locator('[data-key="set-ripple"]');
+  await kind.waitFor();
+  assert.equal(await ripple.count(), 0);
+  await kind.selectOption("chebyshev");
+  await ripple.waitFor();
+  await ripple.fill("0.5");
+  await page.keyboard.press("Enter");
+  await kind.selectOption("bessel");
+  await ripple.waitFor({ state: "detached" });
+});
+
+await check("and so does the dialog, which keeps the value", async () => {
+  await page.evaluate(async () => {
+    const [{ openDialog }, { app, findBlock }] = await Promise.all([import("./dialog.js"), import("./model.js")]);
+    openDialog(findBlock([...app.selection][0]));
+  });
+  const kind = page.locator("#dialog-kind"), ripple = page.locator("#dialog-ripple");
+  assert.equal(await ripple.isVisible(), false);
+  await kind.selectOption("chebyshev");
+  assert.equal(await ripple.isVisible(), true);
+  assert.equal(await ripple.inputValue(), "0.5");
+  if (process.env.PICTURE_FILTER) await page.screenshot({ path: process.env.PICTURE_FILTER });
+  await page.locator("#dialog button.primary").click();
+  await page.locator('[data-key="set-ripple"]').waitFor();
+});
 await browser.close();

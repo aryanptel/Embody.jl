@@ -133,7 +133,9 @@ function read_signals(session::EditorSession, action, body)
             return (; frequency = Float64[], lines = [])
         found = spectrum(result, "signal"; range...)
         amplitude = reshape(found.amplitude, length(found.frequency), :)
-        keep = points_to_plot(amplitude)
+        # All of the low frequencies, which are on screen first. Peaks are narrow, and thinning would widen them.
+        low = min(4000, size(amplitude, 1))
+        keep = [1:low; low .+ points_to_plot(view(amplitude, (low + 1):size(amplitude, 1), :))]
         (; frequency = found.frequency[keep],
             lines = [(; label, values = finite.(amplitude[keep, i]))
                      for (i, label) in enumerate(labels(result))])

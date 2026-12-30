@@ -16,6 +16,14 @@ function ticks(low, high, count, steps = []) {
   return Array.from({ length: last - first + 1 }, (_, k) => (first + k) * step);
 }
 
+// For a logarithmic axis, as exponents: whole powers of ten, with 2 and 5 between them if there are few, or even steps
+// within a small part of one.
+function logTicks(low, high, most) {
+  if (high - low < 0.7) return ticks(10 ** low, 10 ** high, Math.max(2, most * 0.75)).filter(v => v > 0).map(Math.log10);
+  if (high - low > 2.5) return decades(low, high, most);
+  return decades(Math.floor(low), high, Infinity).flatMap(t => [t, t + Math.log10(2), t + Math.log10(5)]).filter(t => t >= low - 1e-9 && t <= high + 1e-9);
+}
+
 export const show = v => v == null ? "–" : Number(v.toPrecision(5)).toString();
 
 // The screen of a chart with its grid and numbers, for values between `low` and `high`. `across` is the range
@@ -31,7 +39,7 @@ export function drawFrame(chart, across, low, high, { xLabel, yLabel, log = fals
     chart.append(svg("line", { class: "rule", x1: m.left, x2: w - m.right, y1: y(v), y2: y(v) }),
       svg("text", { x: m.left - 7, y: y(v) + 4, "text-anchor": "end" }, show(v)));
   }
-  for (const t of log ? decades(t0, t1, w / 60) : ticks(t0, t1, Math.max(2, w / 80))) {
+  for (const t of log ? logTicks(t0, t1, w / 60) : ticks(t0, t1, Math.max(2, w / 80))) {
     chart.append(svg("line", { class: "rule", x1: x(t), x2: x(t), y1: m.top, y2: h - m.bottom }),
       svg("text", { x: x(t), y: h - m.bottom + 15, "text-anchor": "middle" }, show(log ? 10 ** t : t)));
   }

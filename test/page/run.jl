@@ -134,6 +134,23 @@ finally
     close(session)
 end
 
+# The spectrum of a strong and a weak sine wave, of 1 and 5 Hz.
+model = Model("spectrum")
+add!(model, "strong", Sine(amplitude = 2, frequency = 2π))
+add!(model, "weak", Sine(amplitude = 0.002, frequency = 10π))
+add!(model, "sum", Sum("++"))
+add!(model, "view", Scope())
+foreach(wire -> connect!(model, wire), ("strong.out" => "sum.in1", "weak.out" => "sum.in2", "sum.out" => "view.in"))
+path = joinpath(mktempdir(), "spectrum.toml")
+save_model(path, model)
+open(io -> println(io, "\n[simulation]\nstop = 20.0\nsolver = \"rk4\"\nstep = 0.002"), path, "a")
+session = Embody.start_editor(path)
+try
+    run(`node $(joinpath(@__DIR__, "spectrum.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # Open a model that uses another file, from the file window of the browser.
 examples = joinpath(pkgdir(Embody), "examples")
 mktempdir() do folder

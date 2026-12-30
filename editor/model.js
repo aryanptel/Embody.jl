@@ -13,6 +13,7 @@ export const app = {
   selection: new Set(),     // block names
   wire: null,               // selected wire, named by the input it feeds
   place: "unknown",         // where files the model uses are: "file" (beside it), "example" or "unknown"
+  modelPath: null,          // the model's own file, if Julia found the one that was opened in this window
   linked: false,            // whether this is a model of the Julia workspace, which changes along
   drawing: 0,               // the number of its latest version that this page has
   behind: false,            // whether that model could not follow the latest change here
@@ -20,7 +21,7 @@ export const app = {
 };
 
 // Ask Julia something about the model.
-export const ask = (action, more = {}) => call(action, { document: app.root, is_example: app.place === "example", ...more });
+export const ask = (action, more = {}) => call(action, { document: app.root, is_example: app.place === "example", ...(app.modelPath ? { model_path: app.modelPath } : {}), ...more });
 
 // Whether closing this model would lose something. One of the workspace stays there.
 export const wouldLose = () => isDirty() && !(app.linked && !app.behind);

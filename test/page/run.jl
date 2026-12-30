@@ -125,4 +125,19 @@ try
 finally
     close(session)
 end
+
+# Open a model that uses another file, from the file window of the browser.
+examples = joinpath(pkgdir(Embody), "examples")
+mktempdir() do folder
+    write(joinpath(folder, "lost.toml"),
+        replace(read(joinpath(examples, "autopilot_modes.toml"), String), "autopilot_modes" => "lost"))
+    session = Embody.start_editor()
+    try
+        cd(pkgdir(Embody)) do
+            run(`node $(joinpath(@__DIR__, "open.mjs")) $(Embody.editor_url(session)) $(joinpath(examples, "autopilot_modes.toml")) $(joinpath(folder, "lost.toml"))`)
+        end
+    finally
+        close(session)
+    end
+end
 println("The page of the editor works.")

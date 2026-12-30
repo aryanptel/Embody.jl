@@ -75,7 +75,7 @@ function blockPanel(block, messages) {
     isSubsystem(block) && html("button", { onclick: () => { enter([...app.path, block.name]); app.onChange(); } }, "Open"),
     isReference(block) && block.file && html("button", { onclick: () => openReference(block) }, "Open in its own window"),
     isReference(block) && app.place === "unknown" && html("p", {}, "The folder of this model is not known, so its files are looked for in Julia's "
-      + "current folder. To use the folder of the model, open it with open_editor(\"model.toml\")."),
+      + "current folder. To use the folder of the model, open it at the Julia prompt with open_editor(\"path/to/model.toml\")."),
     ...(type?.settings ?? []).map(s => field(s.label, s.help, textBox("set-" + s.name, formatValue(block[s.name] ?? s.default, s.kind),
       text => { changeSettings(block.name, { [s.name]: parseValue(text, s.kind) }); },
       { options: s.options, placeholder: placeholder(s) }))),

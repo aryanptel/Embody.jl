@@ -460,6 +460,72 @@ finally
     close(session)
 end
 
+@testset "folder of an opened file" begin
+    # A browser tells only the name and text of a file, so Julia finds the file itself.
+    using_part(name) = """
+    format_version = 1
+    name = "$name"
+    [[blocks]]
+    name = "part"
+    type = "ModelReference"
+    file = "parts/gain.toml"
+    """
+    part = """
+    format_version = 1
+    name = "gain"
+    [[blocks]]
+    name = "out1"
+    type = "Outport"
+    [[blocks]]
+    name = "one"
+    type = "Constant"
+    [[connections]]
+    from = "one.out"
+    to = "out1.in"
+    """
+    session = start_editor()
+    find(name, text) = call(session, "find_file", Dict("name" => name, "text" => text))[2]["path"]
+    problems(doc; more...) = call(session, "check",
+        Dict("document" => doc, (string(k) => v for (k, v) in more)...))[2]["problems"]
+    try
+        mktempdir() do folder
+            inside = joinpath(folder, "models", "first")
+            mkpath(joinpath(inside, "parts"))
+            write(joinpath(inside, "parts", "gain.toml"), part)
+            path, text = joinpath(inside, "whole.toml"), using_part("whole")
+            write(path, text)
+            doc = call(session, "parse", Dict("text" => text))[2]["document"]
+            cd(folder) do
+                @test occursin("there is no file", only(problems(doc))["message"])
+                @test find("whole.toml", text) == realpath(path)
+                @test isempty(problems(doc; model_path = find("whole.toml", text)))
+                @test find("../whole.toml", text) == realpath(path)
+                # Another file with the same name is not this one.
+                @test find("whole.toml", using_part("other")) === nothing
+                @test find("none.toml", text) === nothing
+                @test find("", text) === nothing
+                # Of two copies, only one has its part beside it. With two such copies, it stays open.
+                write(joinpath(folder, "whole.toml"), text)
+                @test find("whole.toml", text) == realpath(path)
+                cp(joinpath(inside, "parts"), joinpath(folder, "parts"))
+                @test find("whole.toml", text) === nothing
+                # Folders with a dot in front are left out, and the search has an end.
+                mkdir(joinpath(folder, ".hidden"))
+                write(joinpath(folder, ".hidden", "secret.toml"), text)
+                @test find("secret.toml", text) === nothing
+                @test isempty(Embody.files_named("whole.toml", folder; limit_s = 0))
+            end
+        end
+        # The examples are found from any folder.
+        path = joinpath(pkgdir(Embody), "examples", "autopilot_modes.toml")
+        mktempdir() do folder
+            cd(() -> @test(find("autopilot_modes.toml", read(path, String))==realpath(path)), folder)
+        end
+    finally
+        close(session)
+    end
+end
+
 @testset "workspace" begin
     workspace = Module(:Workspace)
     set(code) = Core.eval(workspace, Meta.parse(code))

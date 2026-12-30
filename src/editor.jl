@@ -265,6 +265,9 @@ function respond_api(session::EditorSession, action, body)
         return save_document(session, format_document(get_document(body)),
             get(body, "overwrite", false) ===
             true)
+    elseif action == "find_file"
+        return reply_json((;
+            path = find_model_file(session, get_text(body, "name", ""), get_text(body, "text", ""))))
     elseif action == "example"
         name = get_text(body, "name", "")
         name in example_names() || throw(ArgumentError("there is no example named `$name`"))
@@ -339,7 +342,74 @@ end
 # Where the model on the page finds the files it uses. An example has its own.
 function get_place(session::EditorSession, body)
     get(body, "is_example", false) === true && return Place(EXAMPLE_FILES)
+    path = get(body, "model_path", nothing)
+    path isa AbstractString && return place_of_file(path)
     return session.path === nothing ? Place() : place_of_file(session.path)
+end
+
+# A browser gives the page the name and text of a file that the user opens, but not its folder. So look for
+# that same file in Julia's current folder and the folders inside it, beside the model that Julia opened, and
+# in the examples. Returns `nothing` if there is no such file, or if copies leave the choice open.
+function find_model_file(session::EditorSession, name, text)
+    name = basename(name)
+    isempty(name) && return nothing
+    folders = [pwd(), EXAMPLE_FILES]
+    session.path === nothing || push!(folders, dirname(session.path))
+    found = String[]
+    for path in Iterators.flatten((
+        files_named(name, first(folders)), joinpath.(folders[2:end], name)))
+        isfile(path) && same_text(path, text) && push!(found, realpath(path))
+    end
+    unique!(found)
+    length(found) > 1 && filter!(has_its_files, found)
+    return length(found) == 1 ? only(found) : nothing
+end
+
+function same_text(path, text)
+    filesize(path) <= ncodeunits(text) + 3 || return false
+    return chopprefix(read(path, String), "\ufeff") == chopprefix(text, "\ufeff")
+end
+
+# Whether the files that a model uses are where it expects them.
+function has_its_files(path)
+    all(file -> isfile(joinpath(dirname(path), file)), files_used(read_document(path)))
+end
+function files_used(level)
+    files = String[]
+    for block in get(level, "blocks", [])
+        block isa Table || continue
+        file = get(block, "type", "") == "ModelReference" ? get(block, "file", "") : ""
+        file isa AbstractString && !isempty(file) && push!(files, file)
+        append!(files, files_used(block))
+    end
+    return files
+end
+
+# The files with this name in a folder and the folders inside it, nearest first. The current folder of
+# Julia can be a whole home folder, so the search ends after `limit_s` seconds.
+function files_named(name, folder; limit_s = 1)
+    files, folders, stop_s = String[], [folder], time() + limit_s
+    while !isempty(folders) && time() < stop_s
+        folder = popfirst!(folders)
+        entries = try
+            readdir(folder)
+        catch err
+            err isa Base.IOError || rethrow()
+            continue                                        # a folder that may not be read
+        end
+        for entry in entries
+            time() < stop_s || break
+            path = joinpath(folder, entry)
+            entry == name && push!(files, path)
+            (startswith(entry, ".") || entry == "node_modules") && continue
+            try
+                isdir(path) && !islink(path) && push!(folders, path)
+            catch err
+                err isa Base.IOError || rethrow()
+            end
+        end
+    end
+    return files
 end
 
 # Open a model that this one uses in an editor of its own. Changes count once saved.

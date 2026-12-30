@@ -5,11 +5,14 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green.svg)](LICENSE)
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
-Embody is a tool for modelling dynamic systems and designing their controllers, written in Julia. You draw a system as a
-block diagram, simulate it, and then use the same model to find operating points, derive linear models, tune controller gains
-and generate C code. It is made for control engineering and flight dynamics, and suits other dynamic systems as well.
+Embody is a Model Based Design tool for modelling dynamic systems and designing controllers, written in Julia. System can be constructed
+block diagram using the UI or through script. These models are saved as toml files, these model can be used for simulation. Along with this, the eMBoDy tool offers the built-in functionality for finding steady-state operating points, linearise the models, tuning and optimisation controller gains. The tools also offers the C code generation capability. The toml models support and can be integrated with almost all packages of Julia related to optimisation, controls and analysis.
 
-https://github.com/user-attachments/assets/3e8debde-e612-40c1-a052-c89047886f3e
+Today eMBoDy focouses on control engineering, flight dynamics and suits other dynamic systems as well. The vision for this tool goes beyond these. In future version it will encompass modelling for other physical systems.
+
+
+https://github.com/user-attachments/assets/bd40aacd-8dd9-4a71-8ed3-7532f2f2788d
+
 
 ![The editor, with a motor speed controller and a plot of its result](docs/images/editor.jpg)
 

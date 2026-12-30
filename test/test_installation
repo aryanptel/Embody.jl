@@ -1,0 +1,19 @@
+#!/bin/bash -eu
+# SPDX-FileCopyrightText: 2026 Uwe Fechner
+# SPDX-License-Identifier: MIT
+
+# Install Embody from its main branch on GitHub into a new, empty Julia depot in /tmp, as described in
+# the README, and run examples/aircraft_trim.jl of the installed package, which trims, linearises and
+# simulates an aircraft. Local changes are not tested. No display is needed.
+# To test another Julia version, use for example: JULIAUP_CHANNEL=1.13 test/test_installation
+#
+# Result on a desktop PC with an AMD Ryzen 9 7950X (2026-12-30), measured with "time test/test_installation":
+# real    1m40.822s Julia 1.14.0-rc2
+
+rm -rf /tmp/embody_testdepot /tmp/embody_test
+mkdir /tmp/embody_testdepot /tmp/embody_test
+cd /tmp/embody_test
+export JULIA_DEPOT_PATH=/tmp/embody_testdepot
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.add(url="https://github.com/aryanptel/Embody.jl", rev="main")'
+julia --startup-file=no --project=. -e 'using Embody; include(joinpath(pkgdir(Embody), "examples", "aircraft_trim.jl"))'
+echo "The installation works."

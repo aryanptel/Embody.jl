@@ -112,6 +112,7 @@ h2 { font-size: 12px; font-weight: 600; margin: 10px 0 4px; border-bottom: 1px s
 .field small { color: var(--muted); display: block; margin-top: 1px; }
 input.wrong, select.wrong { border-color: var(--error); }
 #inspector .complaint, .complaint, .field .complaint { color: var(--error); }
+.waiting, .field .waiting { color: var(--text); font-weight: bold; }
 .variable { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 4px; margin-bottom: 4px; }
 .variable input { min-width: 0; }
 .workspace { width: 100%; border-collapse: collapse; margin-bottom: 8px; }

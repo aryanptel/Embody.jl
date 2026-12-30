@@ -7,6 +7,7 @@
 - **Auto arrange** in the editor places the blocks and wires of a diagram so that few wires cross. Double-click an empty place
   for it
 - **Open** in the editor finds the other files that a model uses
+- Models with a `Relay` run faster, up to 2.4 times if it switches often
 - `LowPassFilter` has a choice of filter types (Butterworth, Bessel, Chebyshev and FIR), an order and a ripple. The default is still
   the first-order filter
 

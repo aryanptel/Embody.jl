@@ -178,26 +178,24 @@ relay_value(block, on) = on ? block.on_value : block.off_value
 # whether that came from an operating point, and so holds when the block starts.
 initial_continuous(block::Relay) = zeros(prod(block.size))
 initial_discrete(::Relay) = [0.0]
-function starts_on(block::Relay, input, wasOn)
+function is_on(block::Relay, input, wasOn)
     input >= block.on_point || (wasOn && input > block.off_point)
 end
 function start!(x, z, block::Relay, u, t)
-    foreach(k -> x[k] = starts_on(block, u[1][k], z[1] > 0 && x[k] > 0.5), eachindex(x))
+    foreach(k -> x[k] = is_on(block, u[1][k], z[1] > 0 && x[k] > 0.5), eachindex(x))
     z[1] = 0
     return nothing
 end
 function outputs!(y, block::Relay, x, z, u, t)
     (foreach(k -> y[1][k] = relay_value(block, x[k] > 0.5), eachindex(x)); nothing)
 end
-condition_count(block::Relay) = 2 * prod(block.size)
+# One condition for each element: whether it should be on. It changes only where the relay switches. With one for each
+# switching point, the input going back past the same point right after would count as an event too.
+condition_count(block::Relay) = prod(block.size)
 function conditions!(on, block::Relay, x, z, u, t)
-    for k in eachindex(x)
-        on[2k - 1], on[2k] = u[1][k] >= block.on_point, u[1][k] <= block.off_point
-    end
+    foreach(k -> on[k] = is_on(block, u[1][k], x[k] > 0.5), eachindex(x))
 end
-function event!(x, ::Relay, k::Int, on, z, u, t)
-    (on && (x[(k + 1) ÷ 2] = isodd(k)); nothing)
-end
+event!(x, ::Relay, k::Int, on, z, u, t) = (x[k] = on; nothing)
 
 """
     Backlash(width = 1.0; size = ())
@@ -271,7 +269,7 @@ inports(block::RelayStart) = inports(block.relay)
 outports(block::RelayStart) = outports(block.relay)
 function outputs!(y, block::RelayStart, x, z, u, t)
     for k in eachindex(z)
-        y[1][k] = relay_value(block.relay, starts_on(block.relay, u[1][k], z[k] > 0.5))
+        y[1][k] = relay_value(block.relay, is_on(block.relay, u[1][k], z[k] > 0.5))
     end
 end
 keep_state(::Relay, x, z, y, u) = Float64[], copy(x)

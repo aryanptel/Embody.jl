@@ -7,6 +7,8 @@
 - **Auto arrange** in the editor places the blocks and wires of a diagram so that few wires cross. Double-click an empty place
   for it
 - **Open** in the editor finds the other files that a model uses
+- `LowPassFilter` has a choice of filter types (Butterworth, Bessel, Chebyshev and FIR), an order and a ripple. The default is still
+  the first-order filter
 
 ## 0.1.0 (2026-12-30)
 

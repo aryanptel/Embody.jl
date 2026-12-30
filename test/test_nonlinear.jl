@@ -70,6 +70,31 @@ end
     @test maximum(abs, result["b"] - result["u"]) <= 0.5 + 1e-6
 end
 
+@testset "a relay that controls its own input" begin
+    # A heater that keeps a temperature between 19 and 21 degrees, and the times when it should switch.
+    model = Model("thermostat")
+    add!(model, "x", Integrator(15.0))
+    add!(model, "heater", Relay(21, 19; on_value = 0, off_value = 4))
+    add!(model, "loss", Gain(0.1))
+    add!(model, "total", Sum("+-"))
+    for connection in ("x.out" => "heater.in", "x.out" => "loss.in", "heater.out" => "total.in1",
+        "loss.out" => "total.in2", "total.out" => "x.in")
+        connect!(model, connection)
+    end
+    switches = [10log(25 / 19)]
+    while last(switches) < 100
+        push!(switches, last(switches) + 10log(21 / 19))
+    end
+    pop!(switches)
+    for reltol in (1e-4, 1e-6, 1e-8)
+        result = simulate(model; stop = 100, reltol, abstol = reltol / 100, maxstep = 100)
+        found = result.time[findall(!=(0), diff(result["heater"])) .+ 1]
+        @test found ≈ switches atol = 1e-6
+        # A jump is recorded as two rows with the same time. The input going back past the switching point is none.
+        @test count(iszero, diff(result.time)) == length(switches)
+    end
+end
+
 @testset "backlash pushed one way and then the other within a step" begin
     # Steps that end at every turn of the input leave only the change of side to find.
     turns = [(2k - 1) * pi / 6 for k in 1:9]

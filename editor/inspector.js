@@ -27,11 +27,14 @@ export function drawInspector() {
   if (focused) panel.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
-// A text box that applies its value on Enter or when left. `apply` throws to refuse it.
+// A text box that applies its value on Enter or when left, and says so while one is waiting. Not at every key:
+// a sign deleted for a moment would take the wire of that input along. `apply` throws to refuse a value.
 function textBox(key, value, apply, { options, ...attributes } = {}) {
   const complaint = html("small", { class: "complaint", role: "alert" });
   const input = control(value, options, { "data-key": key, spellcheck: "false", autocomplete: "off", ...attributes });
+  const waiting = html("small", { class: "waiting", role: "status" });
   const finish = () => {
+    waiting.textContent = "";
     if (input.value === value) { complaint.textContent = ""; input.classList.remove("wrong"); return; }
     try {
       apply(input.value.trim());
@@ -43,11 +46,12 @@ function textBox(key, value, apply, { options, ...attributes } = {}) {
       input.classList.add("wrong");
     }
   };
+  input.addEventListener("input", () => { waiting.textContent = input.value === value ? "" : "Press Enter to apply"; });
   input.addEventListener("change", finish);
   input.addEventListener("keydown", event => {
     if (event.key === "Escape") { input.value = value; finish(); input.blur(); }
   });
-  return { input, complaint };
+  return { input, complaint: html("div", {}, waiting, complaint) };
 }
 
 function field(label, help, { input, complaint }) {

@@ -126,6 +126,14 @@ finally
     close(session)
 end
 
+# Change settings in the panel.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "settings.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # Open a model that uses another file, from the file window of the browser.
 examples = joinpath(pkgdir(Embody), "examples")
 mktempdir() do folder

@@ -198,26 +198,16 @@ function find_event(run::VariableRun)
     end
 end
 
-# A part of the step to search for the event. It is short if the step was made to end at an event, or follows one that
-# was and stopped just before it.
+# The part of the step to search for the event. It is short if the step was made to end at one.
 function likely_event(run::VariableRun)
     before_s, after_s = run.solver.tprev, run.solver.t
+    isfinite(run.eventTime_s) || return before_s, after_s
     length_s = after_s - before_s
-    changed(t) = changed_at(run, states_at(run, t), t)
-    if isfinite(run.eventTime_s)
-        for share in (1e-9, 1e-6, 1e-3)
-            t = run.solver.t - share * length_s
-            before_s < t < after_s || continue
-            changed(t) || return t, after_s
-            after_s = t
-        end
-    elseif run.quietSteps == 1
-        for share in (1e-9, 1e-6, 1e-3)
-            t = run.solver.tprev + share * length_s
-            before_s < t < after_s || continue
-            changed(t) && return before_s, t
-            before_s = t
-        end
+    for share in (1e-9, 1e-6, 1e-3)
+        t = run.solver.t - share * length_s
+        before_s < t < after_s || continue
+        changed_at(run, states_at(run, t), t) || return t, after_s
+        after_s = t
     end
     return before_s, after_s
 end

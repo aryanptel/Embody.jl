@@ -206,6 +206,47 @@ end
     end
 end
 
+@testset "a rate limiter that often starts and stops limiting" begin
+    for frequency in (2, 9, 25), (low, high) in ((-1, 2), (-0.5, 0.5), (-3, Inf), (-Inf, 4), (-20, 20))
+        model = Model("t")
+        add!(model, "u", Sine(; frequency))
+        add!(model, "b", RateLimiter(low, high))
+        connect!(model, "u.out" => "b.in")
+        expected = in_short_steps((y, u, step) -> clamp(u, y + low * step, y + high * step), t -> sin(frequency * t))
+        for reltol in (1e-3, 1e-8)
+            result = simulate(model; stop = 10, reltol, abstol = reltol / 100)
+            @test maximum(abs(y - expected(t)) for (t, y) in zip(result.time, result["b.out"])) < 5e-4
+        end
+    end
+end
+
+@testset "a rate limiter between a relay and what it controls" begin
+    # A heater whose power changes only slowly. The relay and the limiter both cause events.
+    model = Model("t")
+    add!(model, "x", Integrator(15.0))
+    add!(model, "heater", Relay(21, 19; on_value = 0, off_value = 4))
+    add!(model, "slow", RateLimiter(-3, 2))
+    add!(model, "loss", Gain(0.1))
+    add!(model, "total", Sum("+-"))
+    for connection in ("x.out" => "heater.in", "heater.out" => "slow.in", "slow.out" => "total.in1",
+        "x.out" => "loss.in", "loss.out" => "total.in2", "total.out" => "x.in")
+        connect!(model, connection)
+    end
+    # The same in short steps
+    x, power, on, step, expected = 15.0, 4.0, true, 1e-4, [15.0]
+    for _ in 1:400_000
+        on = x < 21 && (on || x <= 19)
+        before = power
+        power = clamp(on ? 4.0 : 0.0, power - 3step, power + 2step)
+        x += step * ((before + power) / 2 - 0.1x)
+        push!(expected, x)
+    end
+    for reltol in (1e-4, 1e-8)
+        result = simulate(model; stop = 40, reltol, abstol = reltol / 100)
+        @test maximum(abs(x - expected[round(Int, t / step) + 1]) for (t, x) in zip(result.time, result["x.out"])) < 5e-3
+    end
+end
+
 @testset "backlash inside a loop" begin
     # An oscillator held by a spring behind a gap, with an input of its own that turns.
     model = Model("t")

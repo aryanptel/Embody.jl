@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # GitHub's runners have different CPUs. Code compiled for one of them is often useless on another, so compile
+  # for one that all of them can run. Then the saved packages work on every runner.
+  JULIA_CPU_TARGET: haswell,-rdrnd
+
 jobs:
   page:
     runs-on: ubuntu-latest

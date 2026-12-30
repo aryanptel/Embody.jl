@@ -112,7 +112,7 @@ save_model("ramp.toml", model)          # a readable text file, which works well
 ## Limits
 
 This is an early version, and names and settings may still change. Algebraic loops are reported, not solved. The tests
-run on Windows and Linux, not on macOS, and do not cover the editor's page in the browser.
+run on Windows and Linux, not on macOS, and cover only a small part of the editor's page in the browser.
 
 SimulationLink is meant for research, teaching and early design. It is not certified for producing flight software, so
 check its results before you rely on them.

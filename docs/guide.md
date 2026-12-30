@@ -58,6 +58,7 @@ model runs once there are none.
 |---|---|
 | Add a block | Drag it from the library, or click it there |
 | Connect | Drag from port to port. An output can feed many inputs, but an input has one source |
+| Move a wire | Drag a part of it sideways. It stays there, and stretches when a block moves. To undo this later, click the wire and press **Route automatically** in the panel |
 | Name a signal | Double-click its wire and type, or click the wire and use the panel. An empty name takes it away |
 | Change settings | Click a block and use the panel on the right, or double-click the block |
 | Hide a side panel | Click the narrow bar beside it, and again to bring it back |

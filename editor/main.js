@@ -1,7 +1,7 @@
 import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
-  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
+  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
 import { addInMiddle, busyWithMouse, cancelGesture, draw, fit, onOpenBlock, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { openCode } from "./code.js";
@@ -21,8 +21,8 @@ let modelOfRun = null;     // the model as it was when last run
 
 // ---- Drawing everything ----
 
-// Everything that affects the results of a run, so not where blocks are.
-const isLayout = (key, value) => key === "layout" && typeof value === "object" && !Array.isArray(value);
+// Everything that affects the results of a run, so not where blocks and wires are.
+const isLayout = (key, value) => (key === "layout" && typeof value === "object" && !Array.isArray(value)) || (key === "bends" && Array.isArray(value));
 const essentials = () => { const { name, analysis, linear_points, ...rest } = app.root;
   if (rest.simulation.from === "trim") rest.analysis = analysis;
   return JSON.stringify([rest, usedFromWorkspace()], (key, value) => isLayout(key, value) ? undefined : value); };
@@ -400,9 +400,7 @@ document.addEventListener("keydown", event => {
   if (key === "f") return does(flipSelection);
   if (key === " ") return does(fit);
   const step = { arrowleft: [-10, 0], arrowright: [10, 0], arrowup: [0, -10], arrowdown: [0, 10] }[key];
-  if (step && app.selection.size) does(() => edit(doc => {
-    for (const name of app.selection) { doc.layout[name].x += step[0]; doc.layout[name].y += step[1]; }
-  }));
+  if (step && app.selection.size) does(() => moveSelection(...step));
 });
 
 // Hide a side panel, or bring it back.

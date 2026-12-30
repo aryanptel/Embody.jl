@@ -502,7 +502,8 @@ function print_level(io, doc, path)
         inside && print_level(io, entry, "$(path)blocks.")
     end
     for entry in get(doc, "connections", [])
-        print_table(io, "[[$(path)connections]]", entry; order = ["from", "to", "name"])
+        print_table(io, "[[$(path)connections]]", entry; order = [
+            "from", "to", "name", "bends"])
     end
     layout = get(doc, "layout", Dict{String, Any}())
     for name in (get(block, "name", "") for block in blocks)

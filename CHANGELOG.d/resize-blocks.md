@@ -1,0 +1,1 @@
+- In the editor, the size of a block can be changed by dragging a corner

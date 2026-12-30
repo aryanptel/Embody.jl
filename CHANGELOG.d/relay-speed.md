@@ -1,0 +1,1 @@
+- Models with a `Relay` run faster, up to 2.4 times if it switches often

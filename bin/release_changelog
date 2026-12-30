@@ -1,0 +1,92 @@
+#!/bin/bash -eu
+# SPDX-FileCopyrightText: 2026 Uwe Fechner
+# SPDX-License-Identifier: MIT
+
+print_usage() {
+    cat <<'USAGE'
+Usage: bin/release_changelog [-h|--help] <version>
+
+Move the entries of CHANGELOG.d into a new section of CHANGELOG.md, for a release.
+
+The script
+  - adds the section "## <version> (<today>)" below "## Unreleased"
+  - fills it with the files CHANGELOG.d/*.md, sorted by name, without README.md
+  - deletes these files
+
+It changes nothing if an entry is not committed, if there are no entries, if the
+version has a section already, or if there are entries below "## Unreleased".
+It does not commit, and does not change the version in Project.toml.
+
+Example:
+  bin/release_changelog 0.2.0
+USAGE
+}
+
+fail() {
+    echo "Error: $1" >&2
+    exit 1
+}
+
+case "${1:-}" in
+    -h|--help)
+        print_usage
+        exit 0
+        ;;
+esac
+if [[ $# -ne 1 ]]; then
+    print_usage >&2
+    exit 1
+fi
+
+version=$1
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "'$version' is not a version like 0.2.0."
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export LC_ALL=C  # the same order of the files everywhere
+
+entries=()
+for file in CHANGELOG.d/*.md; do
+    if [[ -f $file && $file != CHANGELOG.d/README.md ]]; then
+        entries+=("$file")
+    fi
+done
+[[ ${#entries[@]} -gt 0 ]] || fail "there are no entries in CHANGELOG.d."
+
+# The files are deleted below, so git must have them.
+status=$(git status --porcelain --untracked-files=all --ignored -- CHANGELOG.d)
+[[ -z $status ]] || fail "commit the changes in CHANGELOG.d first:
+$status"
+
+grep -q '^## Unreleased$' CHANGELOG.md || fail "CHANGELOG.md has no section '## Unreleased'."
+if grep -qF "## $version (" CHANGELOG.md; then
+    fail "CHANGELOG.md has a section for $version already."
+fi
+if awk '/^## /{inside = ($0 == "## Unreleased")} inside && /^[-*] /{found = 1} END{exit !found}' CHANGELOG.md; then
+    fail "move the entries below '## Unreleased' in CHANGELOG.md to CHANGELOG.d first."
+fi
+
+section=$(mktemp)
+result=$(mktemp)
+trap 'rm -f "$section" "$result"' EXIT
+
+{
+    echo "## $version ($(date +%Y-%m-%d))"
+    echo
+    awk 'NF' "${entries[@]}"  # without empty lines, and with a newline at the end of each file
+    echo
+} > "$section"
+
+# Insert the section before the first one after "## Unreleased", or at the end.
+awk -v section="$section" '
+    function insert(  line) { while ((getline line < section) > 0) print line; done = 1 }
+    /^## / && seen && !done { insert() }
+    /^## Unreleased$/ { seen = 1 }
+    { print }
+    END { if (!done) { print ""; insert() } }
+' CHANGELOG.md > "$result"
+
+cat "$result" > CHANGELOG.md
+rm -- "${entries[@]}"
+
+echo "Moved ${#entries[@]} entries to the section $version of CHANGELOG.md."
+echo "Check their order and wording, and set the version in Project.toml."

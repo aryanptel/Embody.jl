@@ -1,0 +1,1 @@
+- Embody needs Julia 1.13 or later. Version 0.1.0 is the last one for Julia 1.10 to 1.12

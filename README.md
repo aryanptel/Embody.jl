@@ -159,6 +159,7 @@ The following conventions apply to the code:
   reloaded.
 - After a change to the settings of a block, the block reference is updated with `julia --project=. docs/make_blocks.jl`.
 - The code is formatted with JuliaFormatter: `using JuliaFormatter; format(".")`.
+- A change that users can notice gets an entry in the changelog, as a new file in the folder [CHANGELOG.d](CHANGELOG.d/README.md).
 - Variables are written in camelCase, types in CamelCase, and functions and options in lower case with `_`. Inside the code, variables
   that hold a physical quantity end in their unit, such as `altitude_m` or `speed_mps`. Options, ports and settings have plain names, and
   their help text states the unit.

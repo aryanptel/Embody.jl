@@ -162,7 +162,10 @@ function finish_step!(run::VariableRun, segmentEnd_s)
     run.closeCrossings = isClose ? run.closeCrossings + 1 : 0
     run.lastCrossing_s = after_s
     run.closeCrossings > 60 && allow_errors!(run, true)
-    if run.repeats < 4 && !solver.opts.force_dtmin &&
+    # A step that was to end at the event, and does so closely enough, would only be the same again.
+    isThere = solver.t >= run.eventTime_s &&
+              solver.t - after_s <= 1e-6 * (solver.t - solver.tprev)
+    if run.repeats < 4 && !isThere && !solver.opts.force_dtmin &&
        after_s - solver.tprev > 1e-9 * run.longest_s
         run.repeats += 1
         go_back!(run, solver.tprev, segmentEnd_s)
@@ -186,13 +189,27 @@ end
 
 # The last time in the step before a condition changed, and the first after it.
 function find_event(run::VariableRun)
-    before_s, after_s = run.solver.tprev, run.solver.t
+    before_s, after_s = likely_event(run)
     while true      # until there is no number between them
         middle_s = before_s + (after_s - before_s) / 2
         before_s < middle_s < after_s || return before_s, after_s
         changed_at(run, states_at(run, middle_s), middle_s) ? (after_s = middle_s) :
         (before_s = middle_s)
     end
+end
+
+# The part of the step to search for the event. It is short if the step was made to end at one.
+function likely_event(run::VariableRun)
+    before_s, after_s = run.solver.tprev, run.solver.t
+    isfinite(run.eventTime_s) || return before_s, after_s
+    length_s = after_s - before_s
+    for share in (1e-9, 1e-6, 1e-3)
+        t = run.solver.t - share * length_s
+        before_s < t < after_s || continue
+        changed_at(run, states_at(run, t), t) || return t, after_s
+        after_s = t
+    end
+    return before_s, after_s
 end
 
 # If a value that a block watches turned during the step, before `limit_s`, repeat the step to end there. Then

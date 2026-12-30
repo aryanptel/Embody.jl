@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- In the editor, the size of a block can be changed by dragging a corner
+
 ## 0.1.0 (2026-12-30)
 
 The first public version. The interface may still change.

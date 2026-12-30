@@ -568,6 +568,7 @@ function arrange(doc) {
   const known = new Set(doc.blocks.map(b => b.name));
   for (const [name, at] of Object.entries(doc.layout)) {
     if (!known.has(name) || !Number.isFinite(at?.x) || !Number.isFinite(at?.y)) delete doc.layout[name];
+    else for (const key of ["width", "height"]) if (key in at && !(Number.isFinite(at[key]) && at[key] > 0)) delete at[key];
   }
   const lost = doc.blocks.filter(b => !doc.layout[b.name]);
   if (lost.length === 0) return;

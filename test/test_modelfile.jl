@@ -140,6 +140,8 @@ end
     [layout.g]
     x = 10
     y = 20
+    width = 80
+    height = 60
     flipped = true
     """
     @test format_document(parse_document(text)) == text

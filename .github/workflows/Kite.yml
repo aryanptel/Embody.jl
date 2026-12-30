@@ -20,11 +20,11 @@ jobs:
     env:
       JULIA_CPU_TARGET: haswell,-rdrnd      # so that saved packages work on every runner
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: "1.13"
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
         with:
           delete-old-caches: "false"
       - run: julia --project=examples/kite -e 'using Pkg; Pkg.instantiate()'

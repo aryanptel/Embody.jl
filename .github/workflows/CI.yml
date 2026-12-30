@@ -30,11 +30,11 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         tests: [heavy, others]      # see test/runtests.jl
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
         with:
           # Both halves of the tests need the same packages, so they share a cache.
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }};os=${{ matrix.os }};cpu=haswell

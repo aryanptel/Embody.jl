@@ -10,6 +10,9 @@ install_version_*.txt
 docs/src/
 docs/build/
 
+# Reports, made by bin/jetls
+/output/
+
 # Coverage and profiling output
 *.jl.cov
 *.jl.*.cov

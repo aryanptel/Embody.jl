@@ -1,0 +1,17 @@
+#!/bin/bash -eu
+# SPDX-FileCopyrightText: 2026 Uwe Fechner
+# SPDX-License-Identifier: MIT
+
+# Check the source code of Embody with the static analyser JETLS (https://github.com/aviatesk/JETLS.jl).
+# Install or update it with bin/install_jetls.
+# Options are passed on, for example: bin/jetls --show-severity=warn
+# The report is shown in the terminal and stored in output/jetls_report.log, replacing the last one.
+
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+mkdir -p output
+
+# With more than one thread, JETLS may load GLFW on another thread than thread 1, which fails
+# (https://github.com/aviatesk/JETLS.jl/issues/559)
+# With pipefail, the script still fails if JETLS finds problems.
+set -o pipefail
+jetls --threads=1,0 -- check "$@" . 2>&1 | tee output/jetls_report.log

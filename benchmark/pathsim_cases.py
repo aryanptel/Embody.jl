@@ -1,5 +1,7 @@
 """The cases of embody_cases.jl, built from the same blocks in PathSim. Started by run.jl.
 
+With `--fastsim` they run in FastSim, which has the same interface as PathSim but is written in Rust.
+
 Prints one line of JSON for each measurement, after one with the versions.
 """
 import json
@@ -10,10 +12,16 @@ import time
 import numpy as np
 from scipy.integrate import solve_ivp
 
-import pathsim
-from pathsim import Connection, Simulation
-from pathsim.blocks import Adder, Amplifier, Function, Integrator, Relay, Scope
-from pathsim.solvers import ESDIRK43, GEAR52A, RK4, RKDP54, RKDP87
+if "--fastsim" in sys.argv:
+    import fastsim as program
+    from fastsim import Connection, Simulation
+    from fastsim.blocks import Adder, Amplifier, Function, Integrator, Relay, Scope
+    from fastsim.solvers import ESDIRK43, GEAR52A, RK4, RKDP54, RKDP87
+else:
+    import pathsim as program
+    from pathsim import Connection, Simulation
+    from pathsim.blocks import Adder, Amplifier, Function, Integrator, Relay, Scope
+    from pathsim.solvers import ESDIRK43, GEAR52A, RK4, RKDP54, RKDP87
 
 
 # ---- Models: functions that return the blocks, the connections, and the scope of the states ----
@@ -68,8 +76,10 @@ def thermostat(switch_tolerance):
     temperature = Integrator(15.0)
     heater = Relay(threshold_up=21.0, threshold_down=19.0, value_up=0.0, value_down=1.0)
     # The usual 1e-4 would limit the accuracy, however small the tolerance of the solver is.
-    for event in heater.events:
-        event.tolerance = switch_tolerance
+    # The relay of FastSim always uses 1e-4 and has no setting for it.
+    if program.__name__ == "pathsim":
+        for event in heater.events:
+            event.tolerance = switch_tolerance
     power, loss, total = Amplifier(4.0), Amplifier(0.1), Adder("+-")
     scope = Scope()
     return [temperature, heater, power, loss, total, scope], [
@@ -81,7 +91,7 @@ def thermostat(switch_tolerance):
     ], scope
 
 
-# ---- The right values at the end, from SciPy or a formula, so from neither of the two programs ----
+# ---- The right values at the end, from SciPy or a formula, so from none of the programs ----
 
 def solve(f, start, stop, method="DOP853"):
     return solve_ivp(f, (0, stop), start, method=method, rtol=1e-13, atol=1e-13).y[:, -1]
@@ -143,7 +153,7 @@ def main():
     if "--startup" in sys.argv:         # a new process for one short simulation
         simulate(oscillator, 10, RK4, dict(dt=1e-2))
         return
-    print(json.dumps(dict(pathsim=pathsim.__version__, python=platform.python_version(),
+    print(json.dumps(dict(version=program.__version__, python=platform.python_version(),
                           numpy=np.__version__)), flush=True)
     exact = solve(lambda t, y: [y[1], -0.5 * y[1] - 2 * y[0]], [1.0, 0.0], 10)[:1]
     measure("oscillator", "step 0.001", oscillator, 10, exact, RK4, dt=1e-3)

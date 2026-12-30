@@ -1,9 +1,11 @@
-# Compares the speed of Embody with that of PathSim, a simulator for block diagrams in Python, and of Simulink:
+# Compares the speed of Embody with that of PathSim, a simulator for block diagrams in Python, of FastSim, its
+# counterpart in Rust, and of Simulink:
 #
 #   julia benchmark/run.jl
 #   MATLAB=~/MATLAB/R2026a/bin/matlab julia benchmark/run.jl
 #
-# It needs `uv` (https://docs.astral.sh/uv), which fetches Python and PathSim. Simulink is left out if there is no
+# It needs `uv` (https://docs.astral.sh/uv), which fetches Python and PathSim. FastSim is left out if there is no `cargo`
+# in the path. The first run builds it, which takes one or two minutes more. Simulink is left out if there is no
 # `matlab` in the path or in the variable MATLAB. It must be R2022a or newer. All this takes about four minutes. Close
 # other programs first. The tables are printed and stored in output/benchmark.md. See README.md for what is measured.
 
@@ -16,11 +18,14 @@ using Printf: @sprintf
 
 const PATHSIM = "0.34.0"
 const PYTHON = "3.13"
+# Version 0.28.5. There are no packages of it to download, and the `fastsim` on PyPI is another program.
+const FASTSIM = "fastsim @ git+https://github.com/pathsim/fastsim@13f073b6f71c86016ad258c7abf40996b74125ad"
 
 # One thread each. Without these, NumPy would start more, which only slows down such small arrays.
 const ONE_THREAD = ("OMP_NUM_THREADS" => "1", "OPENBLAS_NUM_THREADS" => "1", "JULIA_NUM_THREADS" => "1")
 const EMBODY_CASES = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) $(joinpath(@__DIR__, "embody_cases.jl"))`
 const PATHSIM_CASES = `uv run --quiet --no-project --python $PYTHON --with pathsim==$PATHSIM python $(joinpath(@__DIR__, "pathsim_cases.py"))`
+const FASTSIM_CASES = `uv run --quiet --no-project --python $PYTHON --with $FASTSIM python $(joinpath(@__DIR__, "pathsim_cases.py")) --fastsim`
 
 const MATLAB = something(get(ENV, "MATLAB", nothing), Sys.which("matlab"), "")
 
@@ -75,8 +80,22 @@ end
 # One after the other, so that they do not disturb each other.
 embody, pathsim = measurements(EMBODY_CASES), measurements(PATHSIM_CASES)
 startups_s = ["Embody" => startup_s(EMBODY_CASES), "PathSim" => startup_s(PATHSIM_CASES)]
-versions = "Embody $(embody[1]["embody"]) on Julia $(embody[1]["julia"]), PathSim $(pathsim[1]["pathsim"]) on Python " *
+versions = "Embody $(embody[1]["embody"]) on Julia $(embody[1]["julia"]), PathSim $(pathsim[1]["version"]) on Python " *
            "$(pathsim[1]["python"]) with NumPy $(pathsim[1]["numpy"])"
+fastsim = []
+if isnothing(Sys.which("cargo"))
+    @warn "There is no `cargo` in the path, so FastSim is left out. It comes with Rust: https://rustup.rs"
+else
+    try
+        global fastsim = measurements(FASTSIM_CASES)
+        push!(startups_s, "FastSim" => startup_s(FASTSIM_CASES))
+        global versions *= ", FastSim $(fastsim[1]["version"])"
+    catch err
+        err isa Base.ProcessFailedException || rethrow()
+        @warn "FastSim failed, so it is left out. The reason is printed above."
+        empty!(fastsim)
+    end
+end
 simulink = []
 if isempty(MATLAB)
     @warn "There is no `matlab` in the path, so Simulink is left out"
@@ -100,6 +119,7 @@ function describe(row, program, solver, time_s)
 end
 rows = [[describe(row, "Embody", row["solver"], row["median_s"]) for row in embody[2:end]];
         [describe(row, "PathSim", row["solver"], row["median_s"]) for row in pathsim[2:end]];
+        [describe(row, "FastSim", row["solver"], row["median_s"]) for row in fastsim[2:end]];
         [describe(row, "Simulink, steps only", "$(row["solver"]), $(row["mode"])", row["median_s"]) for row in simulink[2:end]];
         [describe(row, "Simulink, whole call", "$(row["solver"]), $(row["mode"])", row["whole_s"]) for row in simulink[2:end]]]
 order = Dict((row["case"], row["setting"]) => k for (k, row) in enumerate(embody[2:end]))

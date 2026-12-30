@@ -37,6 +37,15 @@ Embody 0.1.0 on Julia 1.14.0-rc2, PathSim 0.34.0 on Python 3.13.12 with NumPy 2.
 | thermostat | tolerance 1e-06 | 19.21 ms | 257 ms | 1.16 ms | 2.41 ms | 33.72 ms |
 | thermostat | tolerance 1e-08 | 20.14 ms | 274 ms | 1.53 ms | 2.64 ms | 31.36 ms |
 
+**FastSim has a large error for the thermostat**, so its times there are not comparable with the others. A smaller tolerance does not help, because
+its relay always finds the moment of switching only to within 1e-4:
+
+| Error for the thermostat | Embody | PathSim | FastSim | Simulink |
+| --- | --: | --: | --: | --: |
+| tolerance 1e-04 | 5e-07 | 5e-02 | 4e-02 | 3e-04 |
+| tolerance 1e-06 | 7e-07 | 7e-04 | 9e-03 | 9e-06 |
+| tolerance 1e-08 | 5e-08 | 2e-06 | 1e-02 | 1e-05 |
+
 A new process that runs one short simulation takes 0.98 s with Embody, 0.66 s with PathSim, 0.26 s with FastSim, 24.44 s with Simulink.
 
 All measurements:
@@ -122,9 +131,6 @@ All measurements:
 | thermostat | tolerance 1e-08 | FastSim | RKDP54 | 1.53 ms | 1e-02 | 1001 |
 | thermostat | tolerance 1e-08 | Simulink, steps only | ode45, normal | 2.64 ms | 1e-05 | 1495 |
 | thermostat | tolerance 1e-08 | Simulink, steps only | ode45, accelerator | 8.29 ms | 1e-05 | 1495 |
-
-The thermostat times of FastSim are not comparable with the others, because its error stays near 1e-2 whatever the tolerance is. See
-[How it is measured](#how-it-is-measured).
 
 ## Cases
 

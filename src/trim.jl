@@ -98,8 +98,9 @@ end
 function restore_point!(
         compiled::CompiledModel, point::OperatingPoint, t; saved = false, except = String[])
     for (name, runner) in zip(compiled.names, compiled.runners)
-        x, z = get(point.states, name, (nothing, nothing))
-        x === nothing && continue
+        state = get(point.states, name, nothing)
+        state === nothing && continue
+        x, z = state
         # With `saved`, the blocks are already in the form the states were saved for.
         if saved || runner.block === linear_form(runner.block)
             length(x) == length(runner.x) && length(z) == length(runner.z) ||
@@ -284,7 +285,7 @@ end
 
 # Put the numbers of a search into the model: continuous states, sampled states, then the
 # value of each free signal. Returns the continuous states used, which are within limits.
-function place_values!(compiled, time, free, trial)
+function place_values!(compiled::CompiledModel, time, free, trial)
     stateCount, sampledCount = length(compiled.x), length(sampled_states(compiled))
     x = trial[1:stateCount]
     for runner in compiled.runners
@@ -335,7 +336,7 @@ end
 
 # Leave the model at the point. Returns its states, and what must be added to each free
 # signal. That is stored rather than the value, so that the signal can still change.
-function finish_point(compiled, time, free, trial)
+function finish_point(compiled::CompiledModel, time, free, trial)
     x = place_values!(compiled, time, free, trial)
     found = [compiled.signals[slot.range] for (_, slot) in free]
     foreach(runner -> empty!(runner.changes), compiled.runners)

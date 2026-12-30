@@ -46,11 +46,11 @@ function Model(name::AbstractString)
 end
 
 function Base.copy(model::Model)
+    drawing = model.drawing
     Model(model.name, copy(model.names), copy(model.blocks), copy(model.numbers),
         copy(model.sources), copy(model.points), copy(model.gates), copy(model.signals),
         # A copy looks the same, but does not belong to the file.
-        model.drawing === nothing ? nothing :
-        Drawing(model.drawing.document, model.drawing.known))
+        drawing === nothing ? nothing : Drawing(drawing.document, drawing.known))
 end
 
 """
@@ -227,7 +227,7 @@ function find_port(model::Model, path, ports, kind, otherPorts, otherKind)
                              "; it has $(quoted_list(model.names))")))
     i = model.numbers[name]
     available = ports(model.blocks[i])
-    j = findfirst(candidate -> candidate.name == Symbol(port), available)
+    j = findfirst(==(Symbol(port)), [candidate.name for candidate in available])
     if j === nothing
         if any(candidate -> candidate.name == Symbol(port), otherPorts(model.blocks[i]))
             throw(ArgumentError("`$path` is an $otherKind, but an $kind is needed here; " *

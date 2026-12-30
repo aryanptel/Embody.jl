@@ -1,0 +1,24 @@
+#!/bin/bash -eu
+# SPDX-FileCopyrightText: 2026 Uwe Fechner
+# SPDX-License-Identifier: MIT
+
+# Install the static analyser JETLS, which is used by bin/jetls, or update it to the latest release.
+# An existing installation is replaced. This can take several minutes.
+#
+# JETLS runs with the version of Julia that installed it, so run this script again after an update of
+# Julia. It needs Julia 1.12.2 or newer; of Julia 1.14, only the latest prerelease until it is released.
+# To use another version than the default one: JULIAUP_CHANNEL=1.13 bin/install_jetls
+# To install another version of JETLS, pass its release tag: bin/install_jetls 2026-12-18
+
+rev="${1:-release}"
+
+julia --startup-file=no -e '
+    VERSION >= v"1.12.2" || (println(stderr, "JETLS needs Julia 1.12.2 or newer, but this is Julia $VERSION."); exit(1))
+    using Pkg
+    Pkg.Apps.add(; url = "https://github.com/aviatesk/JETLS.jl", rev = ARGS[1])
+' -- "$rev"
+
+# Show the version, and that the installed program starts, also if its folder is not in the PATH.
+depot="${JULIA_DEPOT_PATH:-$HOME/.julia}"
+depot="${depot%%:*}"
+"${depot:-$HOME/.julia}/bin/jetls" --version

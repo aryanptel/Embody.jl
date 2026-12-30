@@ -5,12 +5,13 @@ function parse_signals(text::AbstractString)
     # Split at commas that are not inside brackets.
     for part in split(strip(text), r",(?![^\[]*\])"; keepempty = false)
         found = match(r"^\s*([^\s\[\]]+)\s*(?:\[\s*(\d+)\s*(?:,\s*(\d+)\s*)?\])?\s*$", part)
-        found !== nothing && Base.isidentifier(found[1]) || throw(ArgumentError(
+        name = found === nothing ? "" : something(found[1])
+        found !== nothing && Base.isidentifier(name) || throw(ArgumentError(
             "cannot read the signal $(repr(strip(part))); write names with sizes, such as \"position[3], mass\""))
         size = Tuple(parse(Int, digits)
         for digits in (found[2], found[3]) if digits !== nothing)
-        all(>(0), size) || throw(ArgumentError("signal `$(found[1])` has a size of 0"))
-        push!(signals, Symbol(found[1]) => size)
+        all(>(0), size) || throw(ArgumentError("signal `$name` has a size of 0"))
+        push!(signals, Symbol(name) => size)
     end
     isempty(signals) &&
         throw(ArgumentError("name at least one signal, such as \"position[3], mass\""))

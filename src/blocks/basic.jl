@@ -178,7 +178,7 @@ function conditions!(on, block::Integrator, x, z, u, t)
     return nothing
 end
 
-function event!(x, block::Integrator, k, on, z, u, t)
+function event!(x, block::Integrator, k::Int, on, z, u, t)
     if k > limit_conditions(block)
         resets(block, on) && copyto!(x, block.x0)
     elseif on && k % 3 != 0      # land exactly on the limit

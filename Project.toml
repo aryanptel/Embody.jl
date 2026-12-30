@@ -30,12 +30,10 @@ TuningExt = ["NOMAD", "RobustAndOptimalControl"]
 
 [compat]
 Aqua = "0.8"
-Distributed = "1"
 GLFW = "4"
 Geodesy = "1.2.0"
 HTTP = "2.18.0"
 ISAtmosphere = "0.2.5"
-InteractiveUtils = "1"
 JSON = "1.14.0"
 LinearAlgebra = "1"
 NOMAD = "3"

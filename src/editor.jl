@@ -494,7 +494,7 @@ end
 function library_description()
     map(LIBRARY) do type
         settings = [(; setting.name, setting.kind, default = to_json(setting.default),
-                        setting.help, setting.label, setting.options)
+                        setting.help, setting.label, setting.options, setting.used_if)
                     for setting in type.settings]
         ports = describe_block(type.build((setting.default
         for setting in type.settings)...))

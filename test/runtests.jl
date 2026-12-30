@@ -5,7 +5,7 @@ using Test
 # GitHub runs the two halves "heavy" and "others" at the same time.
 const FILES = ["interface", "basic_blocks", "model", "order",
     "simulate", "signals", "postprocess", "display", "more_blocks",
-    "linear", "sampled", "events", "functions", "subsystem", "tags", "conditional", "reference",
+    "linear", "sampled", "filters", "events", "functions", "subsystem", "tags", "conditional", "reference",
     "expressions", "nonlinear", "environment", "state", "live", "links",
     "pid", "motor_demo", "fixed_step", "stiff", "trim", "linearise", "responses",
     "tune", "harness", "six_dof", "modelfile", "ccode", "sil",

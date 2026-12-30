@@ -10,6 +10,8 @@
   as before
 - Double-click an empty place in the editor to find a block and put it there
 - **Open** in the editor finds the other files that a model uses
+- `LowPassFilter` has a choice of filter types (Butterworth, Bessel, Chebyshev and FIR), an order and a ripple. The default is still
+  the first-order filter
 
 ## 0.1.0 (2026-12-30)
 

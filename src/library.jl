@@ -1,7 +1,7 @@
 # What model files and the editor know about each type of block.
 
 """
-    Setting(name, kind, default, help; label = name, options = String[])
+    Setting(name, kind, default, help; label = name, options = String[], used_if = nothing)
 
 One value a user can choose for a block. `name` is used in files and `label` in the
 editor. `kind` says how the value is written:
@@ -15,6 +15,9 @@ editor. `kind` says how the value is written:
 - `:variables`: a table of names and their values, each a number, vector, matrix or variable
 
 A `default` of `nothing` means the block works the value out by itself.
+
+A setting that matters only for some values of a `:choice` has `used_if = "name of the choice" => ["value", ...]`.
+The editor hides it for the others.
 """
 struct Setting
     name::String
@@ -23,13 +26,14 @@ struct Setting
     help::String
     label::String
     options::Vector{String}
+    used_if::Union{Nothing, Pair{String, Vector{String}}}
 
-    function Setting(name, kind, default, help; label = name, options = String[])
+    function Setting(name, kind, default, help; label = name, options = String[], used_if = nothing)
         kind in (:number, :size, :parts, :text, :choice, :function, :variables) ||
             throw(ArgumentError("unknown setting kind `$kind`"))
         name in ("name", "type") &&
             throw(ArgumentError("a setting cannot be called `$name`"))
-        return new(name, kind, default, help, label, options)
+        return new(name, kind, default, help, label, options, used_if)
     end
 end
 
@@ -44,6 +48,13 @@ struct BlockType
 end
 
 const LIBRARY = BlockType[]
+
+# Whether a setting matters, given the values of all settings in order.
+function is_used(setting::Setting, type::BlockType, values)
+    setting.used_if === nothing && return true
+    name, wanted = setting.used_if
+    return values[findfirst(other -> other.name == name, type.settings)] in wanted
+end
 
 """
     register_block!(type; category, summary, settings, build, values)
@@ -94,8 +105,9 @@ function Base.show(io::IO, ::MIME"text/plain", block::AbstractBlock)
     text(value) = value isa Union{Real, AbstractArray{<:Real}} && !(value isa Bool) ?
                   neat(value) :
                   value == "" ? "(none)" : value == () ? "scalar" : string(value)
-    rows = [[setting.name, text(value)]
-            for (setting, value) in zip(type.settings, type.values(block))]
+    values = type.values(block)
+    rows = [[setting.name, text(value)] for (setting, value) in zip(type.settings, values)
+            if is_used(setting, type, values)]
     lines = ["$(type.name): $(lowercasefirst(type.summary))"]
     isempty(rows) || append!(lines, ["", table_lines(["Setting", "Value"], rows)...])
     print_lines(io, lines)
@@ -414,19 +426,29 @@ register_block!(
     build = (filter, size) -> Derivative(filter; size), values = block -> (
         block.filter, block.size))
 
-function cutoff_setting()
-    Setting("cutoff", :number, 10.0, "Faster changes are removed"; label = "Cutoff (rad/s)")
-end
 register_block!(LowPassFilter; category = "Dynamics",
     summary = "Smooths a signal, removing fast changes",
-    settings = [cutoff_setting(),
+    settings = [
+        choice("kind", "butterworth", FILTER_KINDS,
+            "butterworth: even gain. bessel: little overshoot. chebyshev: steeper, with ripple. fir: same delay for all signals, needs a sample time",
+            "Filter type"),
+        Setting("order", :number, 1,
+            "Higher is steeper, with more delay. Up to $HIGHEST_ORDER; fir up to $MOST_TAPS, and it needs many, such as 50";
+            label = "Order"),
+        Setting("cutoff", :number, 10.0,
+            "Faster changes are removed. Gain here: 0.71 for butterworth and bessel, 0.5 for fir, end of the ripple for chebyshev";
+            label = "Cutoff (rad/s)"),
+        Setting("ripple", :number, 0.1,
+            "How much the gain varies below the cutoff"; label = "Ripple (dB)",
+            used_if = "kind" => RIPPLE_KINDS),
         Setting(
             "period", :number, 0.0, "Seconds between samples, or 0 for a continuous filter";
             label = "Sample time (s)"),
         size_setting()],
-    build = (cutoff, period, size) -> LowPassFilter(cutoff, period; size),
-    values = block -> (block.cutoff,
-        block.rate isa Periodic ? Float64(block.rate.period) : 0.0, block.size))
+    build = (kind, order, cutoff, ripple, period, size) -> LowPassFilter(
+        cutoff, period; kind, order, ripple, size),
+    values = block -> (block.kind, block.order, block.cutoff, block.ripple,
+        period_of(block.rate), block.size))
 
 register_block!(PID; category = "Control",
     summary = "A PID controller, continuous or sampled, with limits",

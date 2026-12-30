@@ -1,11 +1,11 @@
-# SimulationLink
+# Embody
 
-[![Tests](https://github.com/aryanptel/SimulationLink.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/aryanptel/SimulationLink.jl/actions/workflows/CI.yml)
-[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://aryanptel.github.io/SimulationLink.jl/dev/)
+[![Tests](https://github.com/aryanptel/Embody.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/aryanptel/Embody.jl/actions/workflows/CI.yml)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://aryanptel.github.io/Embody.jl/dev/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green.svg)](LICENSE)
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
-SimulationLink is a tool for modelling dynamic systems and designing their controllers, written in Julia. You draw a system as a
+Embody is a tool for modelling dynamic systems and designing their controllers, written in Julia. You draw a system as a
 block diagram, simulate it, and then use the same model to find operating points, derive linear models, tune controller gains
 and generate C code. It is made for control engineering and flight dynamics, and suits other dynamic systems as well.
 
@@ -31,7 +31,7 @@ You need [Julia](https://julialang.org/downloads/) 1.10 or later. At the Julia p
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/aryanptel/SimulationLink.jl")
+Pkg.add(url = "https://github.com/aryanptel/Embody.jl")
 ```
 
 The first installation takes several minutes and about 1 GB of disk space.
@@ -39,7 +39,7 @@ The first installation takes several minutes and about 1 GB of disk space.
 ## A first run in the editor
 
 ```julia
-using SimulationLink
+using Embody
 open_editor()
 ```
 
@@ -63,7 +63,7 @@ To build your own model from an empty diagram, follow [Getting started](docs/gui
 This model feeds a step at 1 second into an integrator, which gives a ramp:
 
 ```julia
-using SimulationLink
+using Embody
 
 model = Model("ramp")
 add!(model, "step", Step(time = 1))
@@ -122,7 +122,7 @@ This is an early version, and names and settings may still change. Please keep t
 - `tune` checks stability and margins at one operating point, and refuses models with several sample periods.
 - C code is generated for sampled controllers only.
 - The automatic tests run on Windows and Linux, not on macOS, and cover only a small part of the editor's page in the browser.
-- SimulationLink is meant for research, teaching and early design. It is not certified for producing flight software, so check its results
+- Embody is meant for research, teaching and early design. It is not certified for producing flight software, so check its results
   before you rely on them.
 
 Planned next: more complete aircraft models (propulsion, actuators, sensors, wind), autopilots, Monte Carlo studies, and
@@ -130,7 +130,7 @@ an example of the C code on a board.
 
 ## Contributing
 
-Bug reports, questions and ideas are welcome as [issues](https://github.com/aryanptel/SimulationLink.jl/issues). To work on the code,
+Bug reports, questions and ideas are welcome as [issues](https://github.com/aryanptel/Embody.jl/issues). To work on the code,
 clone the repository and run in its folder:
 
 ```
@@ -150,7 +150,7 @@ The scripts `bin/install` and `bin/run_julia` do the same with tested package ve
 
 ## Author and licence
 
-SimulationLink is made by [Aryan Patel](https://aryanptel.github.io/) and has the [MIT licence](LICENSE).
+Embody is made by [Aryan Patel](https://aryanptel.github.io/) and has the [MIT licence](LICENSE).
 
 It is an independent project, not connected with or endorsed by MathWorks. MATLAB and Simulink® are registered
 trademarks of The MathWorks, Inc.

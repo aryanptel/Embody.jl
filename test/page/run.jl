@@ -4,7 +4,7 @@
 #   julia --project test/page/run.jl
 #
 # It uses the installed Chrome, or the browser in the environment variable BROWSER_PATH.
-using SimulationLink
+using Embody
 
 const MODEL = """
 format_version = 1
@@ -74,9 +74,9 @@ y = 300
 
 path = joinpath(mktempdir(), "wires.toml")
 write(path, MODEL)
-session = SimulationLink.start_editor(path)
+session = Embody.start_editor(path)
 try
-    run(`node $(joinpath(@__DIR__, "wires.mjs")) $(SimulationLink.editor_url(session)) $path`)
+    run(`node $(joinpath(@__DIR__, "wires.mjs")) $(Embody.editor_url(session)) $path`)
     # Julia reads what the page saved, and keeps the paths of the wires.
     model = load_model(path)
     simulate(model; stop = 1)

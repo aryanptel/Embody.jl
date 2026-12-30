@@ -59,7 +59,7 @@ app.onChange = () => {
   byId("real-time").checked = (app.root.simulation.pace ?? 0) > 0;
   byId("real-time").disabled = running;
   keepScopes(new Set([...allBlocks()].filter(({ block }) => block.type === "Scope").map(({ name }) => name)));
-  document.title = `${isDirty() ? "● " : ""}${app.root.name} – SimulationLink`;
+  document.title = `${isDirty() ? "● " : ""}${app.root.name} – Embody`;
   if (modelOfRun !== null) setStale(essentials() !== modelOfRun);
 };
 
@@ -235,7 +235,7 @@ function group() {
 // ---- Files ----
 
 const pickers = "showOpenFilePicker" in window;     // Edge and Chrome
-const fileTypes = { types: [{ description: "SimulationLink model", accept: { "application/toml": [".toml"] } }] };
+const fileTypes = { types: [{ description: "Embody model", accept: { "application/toml": [".toml"] } }] };
 const mayDiscard = () => !wouldLose() || confirm("Discard the unsaved changes to this model?");
 
 function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false) {
@@ -444,7 +444,7 @@ try {
   if (start.plots) {
     plotsOnly = true;
     document.body.classList.add("plots-only");
-    document.title = "Signals – SimulationLink";
+    document.title = "Signals – Embody";
     setResults([], start.runs);
     openPlots({ ...start.plots, compare: "all" });
   } else {

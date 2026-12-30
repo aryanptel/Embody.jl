@@ -1,16 +1,16 @@
 module ParallelTests
 
 # Many runs at once, with Julia's own `Distributed`: every case must give the same as on its own.
-using SimulationLink, Test, Distributed
+using Embody, Test, Distributed
 
-const MOTOR = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
-const HARNESS = joinpath(pkgdir(SimulationLink), "examples", "aircraft_trim_harness.toml")
+const MOTOR = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
+const HARNESS = joinpath(pkgdir(Embody), "examples", "aircraft_trim_harness.toml")
 
 const WORKERS = addprocs(2; exeflags = `--project=$(Base.active_project()) --threads=2`)
 
 # The work, defined here and in the other processes. Each result comes with the process that made it.
 @everywhere [1; WORKERS] module ParallelWork
-using SimulationLink, Distributed
+using Embody, Distributed
 
 run_case((file, parameters)) = (simulate(file; parameters, stop = 5), myid())
 function trim_case((file, parameters))

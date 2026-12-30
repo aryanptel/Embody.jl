@@ -21,12 +21,12 @@ about. This table explains the most common ones.
 ## Algebraic loops
 
 An algebraic loop is a circle of blocks in which each needs the result of the one before at the same moment. A `Gain` that feeds its own
-input through a `Sum` is the simplest case. SimulationLink reports such a loop and names the blocks in it, but does not solve it.
+input through a `Sum` is the simplest case. Embody reports such a loop and names the blocks in it, but does not solve it.
 
 Real systems rarely respond without any delay, so the usual remedy is to model what was left out: the lag of a sensor or an actuator as a
 `LowPassFilter`, or in a sampled controller the time of one sample as a `UnitDelay`.
 
 ## Getting help
 
-`?` before a name shows its help at the Julia prompt, such as `?simulate`. If you think you have found an error in SimulationLink, please open
-an [issue](https://github.com/aryanptel/SimulationLink.jl/issues) with the model file, the message, and the versions of Julia and SimulationLink.
+`?` before a name shows its help at the Julia prompt, such as `?simulate`. If you think you have found an error in Embody, please open
+an [issue](https://github.com/aryanptel/Embody.jl/issues) with the model file, the message, and the versions of Julia and Embody.

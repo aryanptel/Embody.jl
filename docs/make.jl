@@ -4,9 +4,9 @@
 #   julia --project=docs docs/make.jl
 #
 # The pages in docs/src are copies, made here. Edit the originals.
-using Documenter, SimulationLink
+using Documenter, Embody
 
-const REPOSITORY = "github.com/aryanptel/SimulationLink.jl"
+const REPOSITORY = "github.com/aryanptel/Embody.jl"
 const ROOT = dirname(@__DIR__)
 const SOURCE = joinpath(@__DIR__, "src")
 
@@ -112,7 +112,7 @@ write(
   ```
 
   ```@autodocs
-  Modules = [SimulationLink]
+  Modules = [Embody]
   Private = false
   ```
 
@@ -120,12 +120,12 @@ write(
   """)
 
 makedocs(;
-    sitename = "SimulationLink",
-    modules = [SimulationLink],
+    sitename = "Embody",
+    modules = [Embody],
     checkdocs = :exports,
-    repo = Remotes.GitHub("aryanptel", "SimulationLink.jl"),
+    repo = Remotes.GitHub("aryanptel", "Embody.jl"),
     format = Documenter.HTML(;
-        canonical = "https://aryanptel.github.io/SimulationLink.jl",
+        canonical = "https://aryanptel.github.io/Embody.jl",
         size_threshold_warn = 300 * 1024,        # the reference is one long page
         size_threshold = 500 * 1024,
         prettyurls = get(ENV, "CI", "false") == "true"),

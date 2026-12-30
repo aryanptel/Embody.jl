@@ -1,13 +1,13 @@
 # User guide
 
-SimulationLink models a dynamic system as a block diagram. Each block does one thing, such as adding two signals or
+Embody models a dynamic system as a block diagram. Each block does one thing, such as adding two signals or
 integrating a rate, and the wires carry signals from one block to the next. From the finished diagram you can run a
 simulation, find a steady operating point, derive a linear model, tune a controller, and generate C code for it.
 
 You can draw the diagram in the graphical editor or build it in Julia code. Both work on the same models and the
 same files, so you can change between them at any time.
 
-If you are new to SimulationLink, read the first chapter and build its model. After that, each chapter stands on its own.
+If you are new to Embody, read the first chapter and build its model. After that, each chapter stands on its own.
 
 | Chapter | What it covers |
 |---|---|

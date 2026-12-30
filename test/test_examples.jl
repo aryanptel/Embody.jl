@@ -1,10 +1,10 @@
 module ExampleTests
 
 # Every script in examples/features runs, gives the right answer, and can show its plot.
-using SimulationLink, Test
+using Embody, Test
 include("quietly.jl")
 
-const FOLDER = joinpath(pkgdir(SimulationLink), "examples", "features")
+const FOLDER = joinpath(pkgdir(Embody), "examples", "features")
 const SCRIPTS = filter(endswith(".jl"), readdir(FOLDER))
 
 const CHECKS = Dict(
@@ -96,7 +96,7 @@ end
 
 has_compiler() =
     try
-        SimulationLink.find_c_compiler()
+        Embody.find_c_compiler()
         true
     catch err
         err isa ArgumentError || rethrow()

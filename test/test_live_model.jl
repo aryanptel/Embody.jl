@@ -1,9 +1,9 @@
 module LiveModelTests
 
 # A model of the workspace in the editor, where changes go both ways, and what a model remembers of it.
-using SimulationLink, Test
+using Embody, Test
 import HTTP, JSON
-using SimulationLink: start_editor
+using Embody: start_editor
 
 function call(session, action, body = Dict())
     result = HTTP.post("http://127.0.0.1:$(HTTP.port(session.server))/api/$action",
@@ -19,7 +19,7 @@ changes(session, number) = call(session, "changes", Dict("drawing" => number))
 setting(doc, name) = only(block for block in doc["blocks"] if block["name"] == name)
 
 struct Odd <: AbstractBlock end
-SimulationLink.outports(::Odd) = (Port(:out),)
+Embody.outports(::Odd) = (Port(:out),)
 
 workspace = Module(:Workspace)
 Core.eval(workspace, :(Kp = 6))

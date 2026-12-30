@@ -1,6 +1,6 @@
 # C code
 
-When a controller works in simulation, it still has to run on a real processor. SimulationLink writes a sampled controller as C code, so
+When a controller works in simulation, it still has to run on a real processor. Embody writes a sampled controller as C code, so
 that you do not have to translate it by hand, and then tests that the C code does the same as the model.
 
 The generator is tested, but not certified. Always test the code of your own controller, as shown
@@ -12,7 +12,7 @@ Put the controller into a subsystem, select it, and press **C code**. The window
 them in a folder. In code:
 
 ```julia
-file = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
+file = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
 generate_c(load_model(file), "controller"; folder = mkpath("firmware"))
 ```
 
@@ -63,7 +63,7 @@ the controller, press **C code**, then **Test C code (SIL)**. The model runs twi
 its C code. In code:
 
 ```julia
-file = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
+file = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
 result = sil_test(load_model(file), "controller"; stop = 3)
 result.passed                                                       # true or false
 plot_signals(["model" => result.model, "C code" => result.code], "controller.voltage")

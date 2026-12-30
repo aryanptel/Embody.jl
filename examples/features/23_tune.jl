@@ -3,7 +3,7 @@
 # This needs two more packages, once:
 #   using Pkg; Pkg.add(["NOMAD", "RobustAndOptimalControl"])
 
-using SimulationLink, NOMAD, RobustAndOptimalControl
+using Embody, NOMAD, RobustAndOptimalControl
 
 file = joinpath(@__DIR__, "..", "digital_motor_control.toml")     # has the variables Kp and Ki
 

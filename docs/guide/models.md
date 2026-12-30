@@ -45,7 +45,7 @@ A block of [your own type](#your-own-type-of-block) must be registered with `reg
 as a model, or simulated directly with other values for its variables:
 
 ```julia
-examples = joinpath(pkgdir(SimulationLink), "examples")     # the models that come with the package
+examples = joinpath(pkgdir(Embody), "examples")     # the models that come with the package
 file = joinpath(examples, "motor_speed.toml")
 
 model = load_model(file; Kp = 3)
@@ -83,7 +83,7 @@ code that came with it.
 
 For a model with states, build it from existing blocks, or write a new type of block in Julia. There are two kinds:
 
-- **From equations:** give the block its states and their rates of change, and the solver of SimulationLink does the rest.
+- **From equations:** give the block its states and their rates of change, and the solver of Embody does the rest.
   See [15_new_block.jl](../../examples/features/15_new_block.jl).
 - **Around a simulator with its own solver**, such as a model from another package: make a sampled block that calls it once per
   period. The block outputs the state at each sample, and the simulator then takes a step with the inputs of that sample. See

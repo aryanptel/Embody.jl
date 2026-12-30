@@ -320,9 +320,9 @@ Find values of variables in the model file `path`, such as the gains of a contro
 It needs two more packages, which must be installed and loaded:
 
 ```julia
-using SimulationLink, NOMAD, RobustAndOptimalControl
+using Embody, NOMAD, RobustAndOptimalControl
 
-path = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
+path = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
 result = tune(path, ["Kp" => (0.01, 100), "Ki" => (0.01, 100)];
     goals = [SettlingTime("motor.speed"; max = 0.3, from = 0.1, final = 100),
              Overshoot("motor.speed"; max = 5, from = 0.1, final = 100)],

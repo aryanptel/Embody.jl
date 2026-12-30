@@ -1,13 +1,13 @@
 # What `tune` needs from other packages: the search, and the disk margin of a loop.
 module TuningExt
 
-using SimulationLink: SimulationLink, LinearModel
+using Embody: Embody, LinearModel
 using NOMAD: NomadProblem, solve
 using RobustAndOptimalControl: diskmargin, ss
 
 # The loop of a "looptransfer" point includes the minus sign of negative feedback, and
 # `diskmargin` expects it without.
-function SimulationLink.disk_margin(system::LinearModel)
+function Embody.disk_margin(system::LinearModel)
     (; A, B, C, D, period) = system
     loop = -(period == 0 ? ss(A, B, C, D) : ss(A, B, C, D, period))
     # By default the margin is up to 0.1% too large, by an amount that differs from call to call.
@@ -15,7 +15,7 @@ function SimulationLink.disk_margin(system::LinearModel)
 end
 
 # Search the cube from 0 to 1 for the lowest score, beginning at `start`.
-function SimulationLink.search_cube(score, start::Vector{Float64}, trials::Integer, seed::Integer)
+function Embody.search_cube(score, start::Vector{Float64}, trials::Integer, seed::Integer)
     failure = nothing
     # An error must not go through NOMAD, which is a C++ library. So keep it, let the rest of the
     # search pass without trying anything more, and throw it at the end.

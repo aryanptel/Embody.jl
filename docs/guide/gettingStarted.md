@@ -19,7 +19,7 @@ the system so that the difference becomes small.
 1. At the Julia prompt, open the editor on a new file. The file is created when you first save.
 
    ```julia
-   using SimulationLink
+   using Embody
    open_editor("first_loop.toml")
    ```
 
@@ -54,7 +54,7 @@ An integral part removes that error, because it keeps adding to the output until
 Everything the editor does is also available in Julia. These lines build the same loop:
 
 ```julia
-using SimulationLink
+using Embody
 
 model = Model("first_loop")
 add!(model, "target", Step(time = 1))

@@ -3,7 +3,7 @@
 `simulate` runs a model and returns its results. It takes a `Model`, or the name of a model file:
 
 ```julia
-file = joinpath(pkgdir(SimulationLink), "examples", "motor_speed.toml")
+file = joinpath(pkgdir(Embody), "examples", "motor_speed.toml")
 
 out = simulate(file; stop = 5)
 slower = simulate(file; stop = 5, parameters = (Kp = 1,))       # another value for one variable
@@ -91,7 +91,7 @@ plot_signals(["Kp = 4" => out, "Kp = 1" => slower], "motor")          # two runs
 ```
 
 For figures in a report, install the package [Plots](https://docs.juliaplots.org) once with `using Pkg; Pkg.add("Plots")`. It can plot
-results of SimulationLink directly, and also one signal against another, such as a flight path:
+results of Embody directly, and also one signal against another, such as a flight path:
 
 ```
 using Plots
@@ -126,15 +126,15 @@ blocks. This state is more than an operating point from [trim](analysis.md#trim)
 ## Many runs in parallel
 
 Studies of several gains, masses or wind speeds need many runs that do not depend on each other. They can run at the same time, each on
-its own core of the processor. Julia's standard library `Distributed` does this, and SimulationLink needs nothing extra for it. This
+its own core of the processor. Julia's standard library `Distributed` does this, and Embody needs nothing extra for it. This
 example finds the overshoot of a motor for six pairs of gains:
 
 ```julia
 using Distributed
 addprocs(4; exeflags = "--project=$(Base.active_project())")      # four more Julia processes
-@everywhere using SimulationLink
+@everywhere using Embody
 
-motor = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
+motor = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
 cases = [(; Kp, Ki) for Kp in (0.1, 0.3, 0.6) for Ki in (1.0, 3.0)]
 overshoots = pmap(cases) do parameters
     result = simulate(motor; parameters, stop = 0.95)

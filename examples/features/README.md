@@ -3,8 +3,8 @@
 Each file is short, stands on its own, and prints its result. Run one at the Julia prompt:
 
 ```julia
-using SimulationLink
-include(joinpath(pkgdir(SimulationLink), "examples", "features", "04_trim.jl"))
+using Embody
+include(joinpath(pkgdir(Embody), "examples", "features", "04_trim.jl"))
 ```
 
 There, most also open a window with plots. From a terminal, `julia 04_trim.jl` only prints.

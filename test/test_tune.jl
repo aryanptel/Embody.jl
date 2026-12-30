@@ -1,10 +1,10 @@
 module TuneTests
 
 # The gains found by `tune`, against answers calculated by hand.
-using SimulationLink, Test
+using Embody, Test
 import Random
 
-const EXAMPLES = joinpath(pkgdir(SimulationLink), "examples")
+const EXAMPLES = joinpath(pkgdir(Embody), "examples")
 const FOLDER = mktempdir()
 
 # Write a model file in which a controller drives a plant to a target of 1.
@@ -59,7 +59,7 @@ const RANGE = ["Kp" => (0.1, 100)]
 
 @testset "without the packages, the message says what to install" begin
     code = """
-        using SimulationLink
+        using Embody
         try
             tune("any.toml", ["Kp" => (1, 2)]; goals = [DiskMargin("u"; min = 1)])
         catch err
@@ -106,7 +106,7 @@ end
 @testset "the first search starts from the model file" begin
     path = loop_file("start", GAIN, "type = \"Integrator\""; variables = "Kp = 10.0")
     goals = [SignalLimit("controller.out"; max = 5)]
-    place(limits) = only(SimulationLink.place_in_file(SimulationLink.TuningProblem(
+    place(limits) = only(Embody.place_in_file(Embody.TuningProblem(
         path, ["Kp" => limits], goals, [], nothing, (;), nothing, (;))))
     @test place((1, 100)) ≈ 0.5                       # by ratios
     @test place((-10, 30)) ≈ 0.5
@@ -304,7 +304,7 @@ end
     # The same margin at each call, also in an ill-conditioned case such as this one.
     loop = linearise(path, linio("controller.voltage", "looptransfer");
         parameters = (Kp = 0.52, Ki = 2.76))
-    margins = [SimulationLink.disk_margin(loop) for _ in 1:20]
+    margins = [Embody.disk_margin(loop) for _ in 1:20]
     @test maximum(margins) - minimum(margins) < 1e-7
 end
 
@@ -338,7 +338,7 @@ end
 @testset "how signal limits are scored" begin
     path = INTEGRATOR
     result = simulate(path; stop = 10)                # controller.out goes from 1 to 0
-    score(; limits...) = last(SimulationLink.measure_goal(SignalLimit("controller.out"; limits...), result))
+    score(; limits...) = last(Embody.measure_goal(SignalLimit("controller.out"; limits...), result))
     @test score(max = 2) ≈ 0.5
     @test score(max = 0.5) ≈ 2
     @test score(min = -1, max = 1) ≈ 1

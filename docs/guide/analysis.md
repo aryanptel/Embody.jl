@@ -19,7 +19,7 @@ In a steady state, no state of the model changes. `trim` searches for such a poi
 signals, and which values must be reached, the **targets**. This example finds what it takes to hold a motor at 90 rad/s:
 
 ```julia
-examples = joinpath(pkgdir(SimulationLink), "examples")     # the models that come with the package
+examples = joinpath(pkgdir(Embody), "examples")     # the models that come with the package
 model = load_model(joinpath(examples, "digital_motor_control.toml"))
 
 point = trim(model; free = ["target.out"], targets = ["motor.speed" => 90])
@@ -76,16 +76,16 @@ describe. Scale the result: for a step of 0.01 rad, multiply the curve by 0.01.
 system, the controller with its limits, and the target it should follow. The gains must be variables of that model.
 
 Two more packages are needed. Install them once with `using Pkg; Pkg.add(["NOMAD", "RobustAndOptimalControl"])`. The rest of
-SimulationLink works without them.
+Embody works without them.
 
 This example tunes the speed controller of a motor. The speed should settle within 0.3 seconds, with at most 5% overshoot, and the loop
 must keep a disk margin of at least 1. The disk margin measures how much the gain and phase of the loop can change together before it
 becomes unstable, and a larger margin is safer.
 
 ```julia
-using SimulationLink, NOMAD, RobustAndOptimalControl
+using Embody, NOMAD, RobustAndOptimalControl
 
-file = joinpath(pkgdir(SimulationLink), "examples", "digital_motor_control.toml")
+file = joinpath(pkgdir(Embody), "examples", "digital_motor_control.toml")
 result = tune(file, ["Kp" => (0.01, 100), "Ki" => (0.01, 100)];       # lowest and highest value
     goals = [SettlingTime("motor.speed"; max = 0.3, from = 0.1, final = 100),
              Overshoot("motor.speed"; max = 5, from = 0.1, final = 100)],
@@ -153,7 +153,7 @@ The script below trims an aircraft for level flight at 60 m/s, linearises it, an
 workflow as `operspec`, `findop` and `linearize` in MATLAB:
 
 ```julia
-harness = joinpath(pkgdir(SimulationLink), "examples", "aircraft_trim_harness.toml")
+harness = joinpath(pkgdir(Embody), "examples", "aircraft_trim_harness.toml")
 parameters = (mass = 1200,)                      # replaces values for these calls only
 
 spec = operspec(harness; parameters)
@@ -180,7 +180,7 @@ published values within 1%. The effects of the controls are typical values, not 
 
 ## For MATLAB users
 
-| MATLAB | SimulationLink |
+| MATLAB | Embody |
 |---|---|
 | `open_system(mdl)` | `open_editor(model)` |
 | `opspec = operspec(mdl)` | `spec = operspec(mdl)` |

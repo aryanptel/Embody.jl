@@ -10,6 +10,16 @@ permissions:
   contents: write       # to put the website in the branch gh-pages
   statuses: write
 
+concurrency:      # a newer commit in a pull request stops the run of the older one
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # GitHub's runners have different CPUs. Code compiled for one of them is often useless on another, so compile
+  # for one that all of them can run. Then the saved packages work on every runner. Julia 1.13
+  # cannot mix packages compiled for different targets, so change `cpu` in the name of the cache along with this.
+  JULIA_CPU_TARGET: haswell,-rdrnd
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,6 +29,8 @@ jobs:
         with:
           version: "1"
       - uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};cpu=haswell
       - run: julia --project=docs -e 'using Pkg; Pkg.develop(path = "."); Pkg.instantiate()'
       - run: julia --project=docs docs/make.jl
         env:

@@ -8,9 +8,19 @@ on:
 permissions:
   contents: read
 
+concurrency:      # a newer commit in a pull request stops the run of the older one
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # GitHub's runners have different CPUs. Code compiled for one of them is often useless on another, so compile
+  # for one that all of them can run. Then the saved packages work on every runner. Julia 1.13
+  # cannot mix packages compiled for different targets, so change `cpu` in the name of the cache along with this.
+  JULIA_CPU_TARGET: haswell,-rdrnd
+
 jobs:
   test:
-    name: Julia ${{ matrix.version }} on ${{ matrix.os }}
+    name: Julia ${{ matrix.version }} on ${{ matrix.os }}, ${{ matrix.tests }} tests
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -18,6 +28,7 @@ jobs:
       matrix:
         version: ["1.10", "1"]
         os: [ubuntu-latest, windows-latest]
+        tests: [heavy, others]      # see test/runtests.jl
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -25,7 +36,25 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v2
         with:
+          # Both halves of the tests need the same packages, so they share a cache.
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }};os=${{ matrix.os }};cpu=haswell
+          include-matrix: "false"
           delete-old-caches: "false"
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: false     # nothing reads it, and it makes the tests much slower
+          test_args: ${{ matrix.tests }}
+
+  # The rules of the branch main ask for checks with these names, so change them there too.
+  result:
+    name: Julia ${{ matrix.version }} on ${{ matrix.os }}
+    needs: test
+    if: always()          # a check that is skipped would count as passed
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        version: ["1.10", "1"]
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Have all tests passed, on every system?
+        run: test "${{ needs.test.result }}" = success

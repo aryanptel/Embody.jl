@@ -47,10 +47,12 @@ a gain, a round sum, `1/s` for an integrator, a black bar for a mux, open arrowh
 a parameter dialog on double-click and dark scope windows. **The look of the blocks stays as it is.**
 
 Everything around the diagram has a look of its own, with ideas that several block diagram editors share: an action bar instead of
-a toolstrip, tools for the view on the canvas, a dotted grid, and a search for blocks where you double-click (Node-RED, n8n, draw.io).
+a toolstrip, tools for the view on the canvas, and a search for blocks where you double-click (Node-RED, n8n, draw.io).
 
-- The colours are variables at the top of `style.css`. One accent, the teal of the icon, marks what can be pressed or is chosen. Red is
-  for problems, and nothing else is coloured, so that the diagram and the plots stand out.
+- The colours are variables at the top of `style.css`, all of one family: a dark teal frame above and below, pale bars and side panels, and
+  a plain white diagram without a grid. The teal of the icon marks what can be pressed or is chosen, and red is for problems.
+- Tools for analysis and code are in a toolbar that **Tools** opens. A new one needs a button in `#toolbar` of `index.html` and an action of the
+  same name in `main.js`. What belongs to every run or edit stays in the bars that are always there.
 - Buttons that everybody knows have only an icon in a narrow window. Every one has a title that says what it does, with its key.
 - Buttons that need a selection are always there, and pale without one, so that nothing moves.
 - `fit` keeps the model above the tools for the view.

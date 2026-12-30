@@ -9,7 +9,8 @@ open_editor("motor.toml")       # a model file, new or existing
 
 The block library is on the left, the diagram in the middle, and the properties of whatever you select on the right. The bar at the
 top has the files on the left and the simulation on the right. The bar above the diagram shows where you are in the model, and has the
-tools for the selection, analysis and C code. The tools below the diagram are for the view. **Shortcuts** in the lower right corner, or the ? key,
+tools for the selection and **Plot signals**. **Tools** in the top bar opens a toolbar with **Trim / linearise**, **C code** and
+**Test C code (SIL)**, and it stays open until you press it again. The tools below the diagram are for the view. **Shortcuts** in the lower right corner, or the ? key,
 lists everything the mouse and the keys do. The window
 fills the screen when it opens. Press F11 to hide the taskbar and the title bar too, and again to bring them back.
 
@@ -83,7 +84,7 @@ There are two ways to look at signals:
 - A **`Scope`** block belongs to the diagram and shows the signals connected to it. Drag each wire onto the scope: it adds an input when
   all are taken, and takes on the size of the signal. In its settings, **Plots** puts the signals in one plot or each in its own,
   and **Labels** names them, as in `target, speed`.
-- **Plot signals** in the toolbar lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
+- **Plot signals** above the diagram lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
   this.
 
 ![The window of Plot signals, with the speed of a motor, its target, and a table of measurements](../images/plotSignals.jpg)

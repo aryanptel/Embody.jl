@@ -5,7 +5,7 @@ import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSele
 import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
-import { openCode } from "./code.js";
+import { openCode, openTest } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { openShortcuts } from "./help.js";
 import { drawInspector, onOpenReference } from "./inspector.js";
@@ -380,16 +380,30 @@ function guard(action) {
 // ---- Buttons and keys ----
 
 const duplicate = () => { if (copySelection()) paste(); };
+const showRunProblems = problems => { setRunProblems(problems); app.onChange(); };
+const showTestRuns = answer => {
+  setResults(answer.scopes, answer.runs);
+  modelOfRun = essentials();
+  app.onChange();
+};
+
+// The toolbar opens as it was left.
+function showTools(open) {
+  byId("toolbar").hidden = !open;
+  byId("tools").setAttribute("aria-expanded", open);
+  byId("tools").title = `${open ? "Hide" : "Show"} the toolbar with tools for analysis and code`;
+  localStorage.setItem("tools", open ? "open" : "closed");
+}
+showTools(localStorage.getItem("tools") === "open");
+
 const actions = {
   "new": () => { if (mayDiscard()) show(emptyDocument(), null); },
   open: guard(open), save: guard(save), "save-as": guard(saveAs), run: guard(() => run()), continue: guard(() => run(true)), pause: guard(pause), stop: guard(() => call("stop")),
-  analyse: guard(async () => { await finishTyping(); openAnalysis(problems => { setRunProblems(problems); app.onChange(); }); }),
+  analyse: guard(async () => { await finishTyping(); openAnalysis(showRunProblems); }),
   signals: () => openPlots(),
-  "c-code": guard(async () => { await finishTyping(); await openCode(problems => { setRunProblems(problems); app.onChange(); }, answer => {
-    setResults(answer.scopes, answer.runs);
-    modelOfRun = essentials();
-    app.onChange();
-  }); }),
+  "c-code": guard(async () => { await finishTyping(); await openCode(showRunProblems, showTestRuns); }),
+  sil: guard(async () => { await finishTyping(); await openTest(showRunProblems, showTestRuns); }),
+  tools: () => showTools(byId("toolbar").hidden),
   undo, redo, arrange: () => autoArrange(), help: openShortcuts, "zoom-level": fullSize, flip: flipSelection, group, delete: deleteSelection, fit, "zoom-in": () => zoom(1.25), "zoom-out": () => zoom(0.8),
 };
 for (const [id, action] of Object.entries(actions)) byId(id).addEventListener("click", () => action());

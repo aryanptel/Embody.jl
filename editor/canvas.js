@@ -76,7 +76,6 @@ export function draw() {
     for (const cx of [x, x + w]) for (const cy of [y, y + h])
       overlay.push(svg("rect", { class: "corner", x: cx - side / 2, y: cy - side / 2, width: side, height: side, "stroke-width": 1 / view.scale }));
   }
-  drawGrid();
   byId("zoom-level").textContent = `${Math.round(view.scale * 100)}%`;
   canvas.replaceChildren(
     svg("g", { transform: `translate(${view.x} ${view.y}) scale(${view.scale})` },
@@ -86,14 +85,6 @@ export function draw() {
       ]),
       app.doc.blocks.map(b => drawBlock(b, wrong.has(b.name), connected)),
       overlay));
-}
-
-// Dots that move with the diagram. Fewer of them when zoomed out, or they would become a grey area.
-function drawGrid() {
-  let step = 2 * GRID * view.scale;
-  while (step < 14) step *= 2;
-  canvas.style.backgroundSize = `${step}px ${step}px`;
-  canvas.style.backgroundPosition = `${view.x - step / 2}px ${view.y - step / 2}px`;
 }
 
 const area = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });

@@ -1,7 +1,9 @@
 :root {
   color-scheme: light;
-  --ground: #eef2f2; --panel: #fff; --canvas: #fcfdfd; --dots: #d3dcdd; --line: #d8e0e1; --edge: #bccacc; --text: #17272a; --muted: #56686b;
-  --accent: #17616b; --accent-dark: #104a52; --accent-soft: #e0eeef; --halo: #46b0bd; --error: #b8261f; --error-soft: #fdf1ef;
+  /* The window, from the darkest to the lightest: the frame, the bars, the side panels, and the paper of the diagram. */
+  --frame: #123c45; --bar: #123c45; --tray: #d6e3e5; --side: #edf3f3; --canvas: #fff; --panel: #fff;
+  --ground: #eaf1f2; --line: #bfd0d2; --edge: #a5bcbf; --text: #12262a; --muted: #475d61;
+  --run: #197c88; --accent: #17616b; --accent-dark: #104a52; --accent-soft: #e0eeef; --halo: #46b0bd; --error: #b8261f; --error-soft: #fdf1ef;
   --screen: #161b1d; --screen-edge: #20282a;
   --shadow: 0 1px 2px rgb(16 42 46 / .08), 0 4px 14px rgb(16 42 46 / .10); --shadow-high: 0 2px 6px rgb(16 42 46 / .12), 0 14px 40px rgb(16 42 46 / .22);
   /* Scope lines, on a dark screen. The order keeps neighbours apart for colour-blind readers. */
@@ -24,16 +26,24 @@ button.primary:hover:not(:disabled) { background: var(--accent-dark); }
 .link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The bar at the top: files, the name of the model, and running it */
-#top-bar { display: flex; align-items: center; gap: 12px; flex: none; height: 52px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); white-space: nowrap; }
+#top-bar { overflow-x: auto; scrollbar-width: none; display: flex; align-items: center; gap: 12px; flex: none; height: 52px; padding: 0 12px; background: var(--bar); border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* On the dark bar, everything but the text boxes and the buttons of a run is light. */
+#top-bar, #top-bar .setting, #top-bar .quiet { color: #e9f3f4; }
+#top-bar :is(input, #solver) { color: var(--text); }
+#top-bar #file-name { color: #a9c6ca; }
+#top-bar .tools > button:not(:disabled):is(:hover, [aria-expanded=true]), #top-bar .quiet:hover { background: #24535d; }
+#top-bar option { color: var(--text); background: #fff; }
+#top-bar :focus-visible { outline-color: #8fd6df; }
 #brand { display: flex; align-items: center; gap: 9px; font-size: 16px; letter-spacing: -.01em; }
 .tools { display: flex; align-items: center; gap: 2px; }
-#top-bar > .tools + .tools { border-left: 1px solid var(--line); padding-left: 12px; }
+#top-bar > .tools + .tools { border-left: 1px solid #3a626b; padding-left: 12px; }
 .tools > button, .fold { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px; border-color: transparent; background: none; white-space: nowrap; }
 .tools > button:hover:not(:disabled), .fold:hover:not(:disabled) { border-color: transparent; }
 .tools svg, .fold svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .tools svg .solid { fill: currentColor; stroke: none; }
+.tools > button:hover:not(:disabled), .fold:hover:not(:disabled), .quiet:hover, .library-item:hover:not(:disabled) { background: rgb(255 255 255 / .6); }
+#view-tools button:hover:not(:disabled) { background: var(--accent-soft); }
 .quiet { width: 104px; border-color: transparent; background: none; }
-.quiet:hover { background: var(--accent-soft); }
 #file-name { flex: 1; min-width: 0; text-align: center; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 #simulation { gap: 10px; flex: none; }
 .setting { display: flex; align-items: center; gap: 6px; color: var(--muted); }
@@ -41,29 +51,35 @@ button.primary:hover:not(:disabled) { background: var(--accent-dark); }
 .setting input:not(.switch) { width: 64px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 .switch { appearance: none; width: 30px; height: 18px; margin: 0; padding: 0; border-radius: 9px; background: #8fa1a4; border: none; position: relative; cursor: pointer; transition: background .12s; }
 .switch::before { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 7px; background: #fff; transition: transform .12s; }
-.switch:checked { background: var(--accent); }
+.switch:checked { background: #2ba3b0; }
 .switch:checked::before { transform: translateX(12px); }
 .switch:disabled { opacity: .5; }
 /* Run, pause, stop and continue belong together. */
-.run-group { display: flex; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+.run-group { display: flex; color: var(--text); border: 1px solid var(--run); border-radius: 8px; overflow: hidden; }
 .run-group button { display: flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 0; width: 34px; height: 32px; padding: 0; }
 .run-group button + button { border-left: 1px solid var(--line); }
 .run-group button:focus-visible { outline-offset: -2px; }
-.run-group button:disabled { opacity: 1; color: #a3b1b3; }
-#run { width: 78px; background: var(--accent); color: #fff; font-weight: 600; }
-#run:hover:not(:disabled) { background: var(--accent-dark); }
+.run-group button:disabled { opacity: 1; color: #8fa1a4; }
+#run { width: 78px; background: var(--run); color: #fff; font-weight: 600; }
+#run:hover:not(:disabled) { background: #126671; }
 #run:focus-visible { outline-color: #fff; }
-#run:disabled { background: #8fb3b8; color: #fff; }
+#run:disabled { background: #5d8a91; color: #fff; }
 .run-group svg { width: 16px; height: 16px; }
 #stop:enabled { color: var(--error); }
 #pause[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 
+#tools b { font-weight: 400; }
+.open-mark { width: 6px; height: 6px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+[aria-expanded=true] > .open-mark { margin-top: 4px; transform: rotate(-135deg); }
+#toolbar { flex: none; height: 44px; padding: 0 10px; gap: 4px; background: var(--tray); border-bottom: 1px solid var(--line); overflow-x: auto; }
+#toolbar .gap { align-self: stretch; margin: 9px 6px; border-left: 1px solid var(--edge); }
+
 main { flex: 1; display: flex; min-height: 0; }
-#library, #inspector { background: var(--panel); overflow-y: auto; flex: none; padding: 0 12px 16px; scrollbar-width: thin; }
+#library, #inspector { background: var(--side); overflow-y: auto; flex: none; padding: 0 12px 16px; scrollbar-width: thin; }
 #library { width: 226px; border-right: 1px solid var(--line); }
 #inspector { width: 272px; border-left: 1px solid var(--line); }
 #library h1, #inspector h1 { font-size: 14px; font-weight: 600; margin: 0; padding: 11px 0 8px; overflow-wrap: anywhere; }
-.panel-top { position: sticky; top: 0; z-index: 1; background: var(--panel); margin: 0 -12px; padding: 0 12px 10px; }
+.panel-top { position: sticky; top: 0; z-index: 1; background: var(--side); margin: 0 -12px; padding: 0 12px 10px; }
 #search { width: 100%; }
 h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 #library summary { cursor: pointer; font-weight: 600; padding: 7px 0; list-style: none; display: flex; align-items: center; gap: 7px; border-radius: 4px; }
@@ -75,30 +91,31 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .library-item:active { cursor: grabbing; }
 .thumbnail { width: 76px; height: 54px; pointer-events: none; }
 #centre { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
-#diagram-bar { display: flex; align-items: center; gap: 8px; flex: none; height: 42px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+#diagram-bar { display: flex; align-items: center; gap: 8px; flex: none; height: 42px; padding: 0 6px; background: var(--tray); border-bottom: 1px solid var(--line); }
 #diagram-bar > .tools { border-right: 1px solid var(--line); padding-right: 8px; }
 #path-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; color: var(--muted); }
 #path-bar strong { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .fold[aria-expanded=false] { color: var(--muted); }
 .fold[aria-expanded=true] { color: var(--accent); }
 #work { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--canvas); }
-#canvas { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; touch-action: none; background-image: radial-gradient(circle, var(--dots) 1px, transparent 1.2px); }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; touch-action: none; }
 #canvas:focus, #canvas:focus-visible { outline: none; }
 #hint { position: absolute; top: 34%; left: 0; right: 0; margin: auto; max-width: 420px; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
 #hint strong { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
 #view-tools { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); }
 #view-tools button { height: 30px; }
 #zoom-level { min-width: 52px; padding: 0; font-variant-numeric: tabular-nums; }
-#status { display: flex; align-items: center; gap: 20px; flex: none; height: 28px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-#state { flex: 1; color: var(--text); }
-#state::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; background: #2c9a63; }
-[data-state=problems] #state::before { background: var(--error); }
-[data-state=running] #state::before { background: #d28e05; }
+#status { display: flex; align-items: center; gap: 20px; flex: none; height: 28px; padding: 0 12px; background: var(--frame); color: #d3e6e8; font-size: 12px; }
+#state { flex: 1; color: #fff; }
+#state::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; background: #6fdc9f; }
+#status .link { color: #fff; }
+[data-state=problems] #state::before { background: #ff9d92; }
+[data-state=running] #state::before { background: #ffc857; }
 
 /* With less room, the best known buttons lose their words. Their titles still say what they do. */
 @media (max-width: 1500px) { #top-bar .tools > button > span { display: none; } }
-@media (max-width: 1240px) { #brand strong, .setting i { display: none; } #top-bar, #simulation { gap: 8px; } }
-@media (max-width: 1120px) { #file-name { visibility: hidden; } #solver { width: 112px; padding: 4px 2px; } .setting { gap: 4px; } .setting input:not(.switch) { width: 52px; padding: 4px 6px; } }
+@media (max-width: 1340px) { #brand strong, .setting i { display: none; } #top-bar, #simulation { gap: 8px; } }
+@media (max-width: 1200px) { #file-name { visibility: hidden; } #tools b { display: none; } .quiet { width: 92px; padding: 4px 2px; } #top-bar { gap: 6px; padding: 0 8px; } #top-bar > .tools + .tools { padding-left: 6px; } #top-bar .tools > button { padding: 0 6px; } #solver { width: 112px; padding: 4px 2px; } .setting { gap: 4px; } .setting input:not(.switch) { width: 52px; padding: 4px 6px; } }
 @container (max-width: 760px) { #diagram-bar .tools span { display: none; } }
 
 /* The diagram */
@@ -176,7 +193,7 @@ kbd { font: inherit; font-size: 12px; background: var(--ground); border: 1px sol
 
 /* In a narrow window, a run gets the room: so another program, such as FlightGear, can be beside it. */
 @media (max-width: 1000px) {
-  .running #library, .running #inspector, .running #diagram-bar, .running #top-bar > :not(#brand, #simulation, #file-name) { display: none; }
+  .running #library, .running #inspector, .running #diagram-bar, .running #toolbar, .running #top-bar > :not(#brand, #simulation, #file-name) { display: none; }
 }
 
 /* Scope windows */
@@ -219,7 +236,7 @@ kbd { font: inherit; font-size: 12px; background: var(--ground); border: 1px sol
 .signal-list input { vertical-align: middle; }
 .signal-list small, .signal-list p { color: var(--muted); }
 /* A window from plot_signals: only the signals */
-.plots-only :is(#top-bar, #library, #inspector, #diagram-bar, #canvas, #hint, #view-tools, #problems, #status, .scope-window header) { display: none; }
+.plots-only :is(#top-bar, #toolbar, #library, #inspector, #diagram-bar, #canvas, #hint, #view-tools, #problems, #status, .scope-window header) { display: none; }
 .plots-only .scope-window { inset: 0 !important; width: auto; height: auto; resize: none; border: none; border-radius: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 7px 14px 1px; min-height: 26px; font-variant-numeric: tabular-nums; }
 .legend .key { display: inline-block; width: 18px; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }

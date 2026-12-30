@@ -8,7 +8,7 @@ The generator is tested, but not certified. Always test the code of your own con
 
 ## Generating the code
 
-Put the controller into a subsystem, select it, and press **C code**. The window shows the two files, and **Save both files…** puts
+Put the controller into a subsystem, select it, and press **C code** in the toolbar that **Tools** opens. The window shows the two files, and **Save both files…** puts
 them in a folder. In code:
 
 ```julia
@@ -59,7 +59,7 @@ the C keeps its last outputs. Put a `ZeroOrderHold` at each input to make the si
 ## Testing the C code in the loop (SIL)
 
 A software-in-the-loop (SIL) test runs your compiled C code in the model, in place of the controller. Select
-the controller, press **C code**, then **Test C code (SIL)**. The model runs twice, with the controller and with
+the controller and press **Test C code (SIL)** in the toolbar that **Tools** opens, or in the window of the C code. The model runs twice, with the controller and with
 its C code. In code:
 
 ```julia

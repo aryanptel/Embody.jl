@@ -9,6 +9,7 @@ const executablePath = process.env.BROWSER_PATH;
 const browser = await chromium.launch(executablePath ? { executablePath } : process.env.CI ? { channel: "chrome" } : {});
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 page.setDefaultTimeout(10000);
+page.on("dialog", dialog => dialog.accept());       // leave the page with unsaved changes
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 await page.goto(process.argv[2]);
@@ -89,10 +90,26 @@ await check("? lists the shortcuts", async () => {
   assert.equal(await page.locator("dialog[open]").count(), 0);
 });
 
+await check("Tools opens a toolbar, which is still open the next time", async () => {
+  assert.equal(await page.locator("#toolbar").isVisible(), false);
+  await page.locator("#tools").click();
+  for (const id of ["analyse", "c-code", "sil"]) assert.equal(await page.locator("#toolbar #" + id).isVisible(), true, id);
+  await page.reload();
+  await page.locator("#toolbar").waitFor();
+  assert.equal(await page.locator("#tools").getAttribute("aria-expanded"), "true");
+});
+
+await check("a test of C code asks for a subsystem", async () => {
+  await page.locator("#sil").click();
+  await page.locator("#toast").filter({ hasText: "Select the subsystem" }).waitFor();
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+});
+
 await check("nothing is cut off in a small window", async () => {
-  for (const width of [1024, 1280, 1920]) {
+  await page.selectOption("#solver", "rk4");       // shows the step too
+  for (const width of [1024, 1130, 1280, 1350, 1510, 1920]) {
     await page.setViewportSize({ width, height: 720 });
-    assert.deepEqual(await page.evaluate(() => ["top-bar", "diagram-bar"].filter(id => { const bar = document.getElementById(id); return bar.scrollWidth > bar.clientWidth; })), [], `at ${width}`);
+    assert.deepEqual(await page.evaluate(() => ["top-bar", "toolbar", "diagram-bar"].filter(id => { const bar = document.getElementById(id); return bar.scrollWidth > bar.clientWidth; })), [], `at ${width}`);
   }
 });
 await browser.close();

@@ -3,15 +3,16 @@ import { byId, svg, toast } from "./dom.js";
 import { addBlock, app, commit, connect, connectToScope, findBlock, place, portsOf, problemsHere, setBends, shiftBends, signalName, snapshot, split, wiresWithin, wireTo } from "./model.js";
 import { allPorts, boxOf, drawBlock, GRID, portPosition, setSize } from "./shapes.js";
 import { openNameBox, openPointMenu, pointMark, pointOn } from "./points.js";
-import { branchPoints, goesAcross, movePiece, pathThrough, route, segments } from "./routing.js";
+import { branchPoints, goesAcross, movePiece, pathThrough, routeAll, segments } from "./routing.js";
 
 const canvas = byId("canvas");
 const view = { x: 0, y: 0, scale: 1 };
 let wires = [];          // { to, from, points } as last drawn
 let gesture = null;      // what the mouse is doing
 let lastClick = {};
-let openBlock = () => {};
+let openBlock = () => {}, openEmpty = () => {};
 export const onOpenBlock = handler => { openBlock = handler; };
+export const onOpenEmpty = handler => { openEmpty = handler; };      // a double-click beside the blocks and wires
 
 const snap = v => Math.round(v / GRID) * GRID;
 const toModel = event => {
@@ -31,15 +32,7 @@ function routeWires() {
     return [{ from, to, index, start, end, points: bends ? pathThrough(start, end, bends) : null,
       size: portsOf(a).outputs.find(p => p.name === output)?.size ?? [] }];
   });
-  // The paths placed by hand are known already, and the other wires keep clear of them.
-  const drawn = wires.filter(w => w.points);
-  for (const wire of wires) {
-    if (!wire.points) {
-      // Wires from the same output may share a path; others should not.
-      const others = drawn.filter(d => d.from !== wire.from).flatMap(d => segments(d.points));
-      wire.points = route(wire.start, wire.end, boxes, others);
-      drawn.push(wire);
-    }
+  for (const wire of routeAll(wires, boxes)) {
     bySource.set(wire.from, [...(bySource.get(wire.from) ?? []), wire]);
   }
   return bySource;
@@ -215,7 +208,12 @@ canvas.addEventListener("pointerdown", event => {
       event.preventDefault();             // or the canvas takes the focus from the box
       openNameBox(wire.from, event.clientX, event.clientY);
     } else gesture = { kind: "bend", start: point, before: snapshot(), ...piecesToMove(wire, point) };
+  } else if (lastClick.empty && event.timeStamp - lastClick.time < 450 && Math.hypot(event.clientX - lastClick.x, event.clientY - lastClick.y) < 5) {
+    lastClick = {};
+    event.preventDefault();             // or the canvas takes the focus from the menu
+    openEmpty(event.clientX, event.clientY);
   } else {
+    lastClick = { empty: true, x: event.clientX, y: event.clientY, time: event.timeStamp };
     gesture = { kind: "marquee", start: point, point, kept: event.shiftKey ? new Set(app.selection) : new Set() };
     app.selection = new Set(gesture.kept);
     app.wire = null;

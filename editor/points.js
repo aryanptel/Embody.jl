@@ -62,17 +62,22 @@ let menu = null;
 function closeMenu() { menu?.remove(); menu = null; }
 
 export function openPointMenu(from, x, y) {
-  closeMenu();
   const now = pointOn(from), signal = fullName(from);
   const item = ([type, text]) => html("button", { role: "menuitemradio", "aria-checked": String(type === now),
     onclick: () => { closeMenu(); setPoint(signal, type); } }, (type === now ? "✓ " : "") + text);
-  menu = html("div", { class: "menu", role: "menu" }, html("button", { role: "menuitem", onclick: () => { closeMenu(); openNameBox(from, x, y); } }, "Name this signal…"),
+  openMenu(x, y, menuItem("Name this signal…", () => openNameBox(from, x, y)),
     html("div", { class: "menu-title" }, "Linear analysis point"),
     Object.entries({ "": "None", ...POINT_TYPES }).map(item));
+}
+
+export const menuItem = (text, action, attributes) => html("button", { role: "menuitem", onclick: () => { closeMenu(); action(); }, ...attributes }, text);
+export function openMenu(x, y, ...items) {
+  closeMenu();
+  menu = html("div", { class: "menu", role: "menu" }, ...items);
   document.body.append(menu);
   menu.style.left = Math.min(x, innerWidth - menu.offsetWidth - 4) + "px";
   menu.style.top = Math.min(y, innerHeight - menu.offsetHeight - 4) + "px";
-  menu.querySelector("button").focus();
+  menu.querySelector("button:enabled")?.focus();
 }
 addEventListener("pointerdown", event => { if (menu && !menu.contains(event.target)) closeMenu(); }, true);
 addEventListener("keydown", event => {

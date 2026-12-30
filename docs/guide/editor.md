@@ -18,6 +18,7 @@ fills the screen when it opens. Press F11 to hide the taskbar and the title bar 
 | Connect | Drag from port to port. An output can feed many inputs, but an input has one source |
 | Move a wire | Drag a part of it sideways. It stays there, and stretches when a block moves. To undo this later, click the wire and press **Route automatically** in the panel |
 | Change the size of a block | Select it and drag one of its corners. Ports spread along a taller block, and a wider block shows more of a long value. **Automatic size** in the panel undoes this later |
+| Arrange a diagram | Double-click an empty place and choose **Auto arrange**. It places the blocks and wires of the diagram shown so that few wires cross, and one undo takes it back. The insides of subsystems stay as they are |
 | Name a signal | Double-click its wire and type, or click the wire and use the panel. An empty name takes it away |
 | Change settings | Click a block, type in the panel on the right and press Enter. Or double-click the block |
 | Hide a side panel | Click the narrow bar beside it, and again to bring it back |

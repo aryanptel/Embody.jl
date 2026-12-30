@@ -148,4 +148,12 @@ mktempdir() do folder
         close(session)
     end
 end
+
+# Arrange diagrams of the examples.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "arrange.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
 println("The page of the editor works.")

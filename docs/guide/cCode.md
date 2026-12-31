@@ -51,6 +51,7 @@ To be converted, the controller must:
 
 - contain no continuous blocks. Use `DiscreteIntegrator` instead of `Integrator`, and give a `PID` a sample time;
 - not be an enabled or triggered subsystem itself. Convert a subsystem around it, so that the signal that makes it run is included;
+- contain no [algebraic loop](troubleshooting.md#algebraic-loops);
 - contain no `JuliaFunction`, `RateLimiter`, or block that depends on the time, such as a `Formula` that uses `t`.
 
 If something cannot be converted, a message names each block and says what to use instead. Between samples

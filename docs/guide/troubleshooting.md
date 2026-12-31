@@ -7,7 +7,7 @@ about. This table explains the most common ones.
 |---|---|
 | input `in` is not connected | Every input needs a wire. Connect it to a `Constant` of 0 if you do not need it |
 | sizes differ | Set the same size on both blocks. Use `Mux` and `Demux` to join and split signals |
-| algebraic loop | Each block in the loop needs the result of the one before at the same moment. Put a block that has memory in the loop, such as a `LowPassFilter` (of any type but fir), an `Integrator`, or in a sampled system a `UnitDelay` |
+| algebraic loop | The loop has no single solution, or it is in a controller that shall become C code. See [Algebraic loops](#algebraic-loops). Put a block that has memory in the loop, such as a `LowPassFilter` (of any type but fir), an `Integrator`, or in a sampled system a `UnitDelay` |
 | there is no variable named `K` | Add it to the model variables, or define it at the Julia prompt |
 | there is no file `engine.toml` in the folder … | See [Using a model in many places](models.md#using-a-model-in-many-places) |
 | A signal may be growing without limit | The model is unstable. Check the sign of each feedback first |
@@ -21,9 +21,17 @@ about. This table explains the most common ones.
 ## Algebraic loops
 
 An algebraic loop is a circle of blocks in which each needs the result of the one before at the same moment. A `Gain` that feeds its own
-input through a `Sum` is the simplest case. Embody reports such a loop and names the blocks in it, but does not solve it.
+input through a `Sum` is the simplest case.
 
-Real systems rarely respond without any delay, so the usual remedy is to model what was left out: the lag of a sensor or an actuator as a
+Embody searches for the values that fit all blocks of the loop, at each moment of a run and also in `trim` and `linearise`. This makes the
+run slower. The editor shows a note that names the blocks of the loop, in case you did not intend it. If there are several solutions, it follows the one that it finds first, starting from 0. It reports an error if
+
+- there is no solution, or no single one, as for a `Gain` of 1 that feeds itself;
+- a block in the loop jumps, such as a `Compare`, so that no value fits;
+- the result of the loop decides whether a subsystem in it runs;
+- the loop is in a controller that is converted to C code.
+
+Real systems rarely respond without any delay, so the best remedy is to model what was left out: the lag of a sensor or an actuator as a
 `LowPassFilter`, or in a sampled controller the time of one sample as a `UnitDelay`.
 
 ## Getting help

@@ -46,7 +46,7 @@ end
     connections = ["n.out" => "g.in", "g.out" => "n.in2", "s.out" => "n.in1"]
     blocks(ft) = ["g" => Gain(1), "n" => Node(ft), "s" => Constant(1)]
     @test execution_order(build(blocks((true, false)), connections)) == ["s", "n", "g"]
-    @test_throws "algebraic loop" execution_order(build(blocks((false, true)), connections))
+    @test execution_order(build(blocks((false, true)), connections)) == ["n", "g", "s"]
 end
 
 @testset "one block feeding two inputs of another" begin
@@ -55,9 +55,9 @@ end
     @test execution_order(model) == ["s", "n"]
 end
 
-@testset "algebraic loops name the blocks in the loop" begin
+@testset "the blocks of an algebraic loop stand together" begin
     model = build(["g" => Gain(1)], ["g.out" => "g.in"])
-    @test_throws "algebraic loop: `g` → `g`." execution_order(model)
+    @test execution_order(model) == ["g"]
 
     # `before` feeds the loop and `after` hangs off it; neither is part of it.
     model = build(
@@ -65,8 +65,8 @@ end
             "b" => Gain(1), "c" => Gain(1)],
         ["before.out" => "a.in1", "c.out" => "a.in2", "a.out" => "b.in",
             "b.out" => "c.in", "b.out" => "after.in"])
-    @test_throws "algebraic loop: `a` → `b` → `c` → `a`." execution_order(model)
-    @test_throws "algebraic loop" check_model(model)
+    @test execution_order(model) == ["before", "b", "c", "a", "after"]
+    @test check_model(model)
 end
 
 @testset "random models" begin

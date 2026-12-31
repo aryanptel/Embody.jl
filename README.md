@@ -130,7 +130,8 @@ For users familiar with MATLAB, the guide provides a [table of equivalent comman
 Embody is at an early stage of development, and names and settings may change in future versions. The current version has the following
 limitations:
 
-- Algebraic loops are detected and reported, but not solved. The error message names the blocks in the loop.
+- Algebraic loops are solved in simulations, but not in generated C code. A loop without a single solution stops the run,
+  and the error message names the blocks in it.
 - The `tune` function evaluates stability and margins at one operating point, and does not support models with several sample times.
 - C code generation is supported for sampled controllers only.
 - The automated tests run on Windows and Linux, but not on macOS. They cover only a small part of the editor's user interface.

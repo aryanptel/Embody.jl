@@ -44,6 +44,7 @@ Two ports can be connected only if their signals have the same size. A signal is
 the block. [Vectors, matrices and buses](models.md#vectors-matrices-and-buses) explains this further.
 
 The editor checks the model as you work and lists any problems under the diagram. Click a problem to see the block it is about.
+A note, marked ⓘ, does not stop a run. It tells you about an [algebraic loop](troubleshooting.md#algebraic-loops), which may be there by mistake.
 A model can run once the list is empty.
 
 ## Settings

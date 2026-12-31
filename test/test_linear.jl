@@ -137,10 +137,11 @@ end
     @test_throws "D needs 1 row(s) and 2 column(s)" StateSpace(I2, I2, [1 0], 1)
     @test_throws "x0 needs one value for each of the 2 state(s)" StateSpace(I2, I2, I2; x0 = [1])
     @test_throws "B must hold only finite numbers" StateSpace(I2, [1, NaN], [1 0])
-    # A direct path all the way round is an algebraic loop, and no direct path is not.
-    loop(d) = (model = Model("m"); add!(model, "g", StateSpace(-1, 1, 1, d));
+    # A direct path all the way round is an algebraic loop: y = x + y / 2, so x' = x.
+    loop(d) = (model = Model("m"); add!(model, "g", StateSpace(-1, 1, 1, d; x0 = [1]));
         connect!(model, "g.out" => "g.in"); model)
-    @test_throws "algebraic loop" execution_order(loop(0.5))
+    @test execution_order(loop(0.5)) == ["g"]
+    @test simulate(loop(0.5); stop = 1)["g.out"][end] ≈ 2exp(1) rtol=1e-5
     @test execution_order(loop(0)) == ["g"]
 end
 

@@ -527,6 +527,8 @@ function check_document(doc, workspace = nothing, place = Place())
     model, problems = build_model(doc; workspace, place)
     found = Any[page_problem(problem) for problem in problems]
 
+    notes = Any[]       # worth knowing, but nothing that stops a run
+
     # Inputs whose connection was rejected above are not reported a second time.
     tried = wired_inputs(doc)
     blocks = Dict{String, Any}()
@@ -555,17 +557,25 @@ function check_document(doc, workspace = nothing, place = Place())
                 (; level = "error", message = shown == name ? reason : "`$name`: $reason",
                     connection = nothing, at = "", blocks = [shown]))
         end
-        _, loop = find_order(flat)
+        _, loops = find_order(flat)
+        loop = unsolvable_loop(flat, loops)
         isempty(loop) || push!(found,
-            (; level = "error", message = describe_loop(flat, loop),
+            (; level = "error", message = describe_unsolvable(flat, loop),
                 connection = nothing, at = "",
                 blocks = unique(shown_name(model, name) for name in flat.names[loop])))
+        for loop in loops
+            isempty(unsolvable_loop(flat, [loop])) || continue
+            push!(notes,
+                (; message = describe_loop(flat, loop_path(flat, loop)) * ". A run solves it, which takes " *
+                             "more time. If you did not intend it, put a block with memory in the loop",
+                    blocks = unique(shown_name(model, name) for name in flat.names[loop.blocks])))
+        end
     catch err         # a loop with no block in it
         err isa ArgumentError || rethrow()
         push!(found, (; level = "error", message = err.msg,
             connection = nothing, at = "", blocks = String[]))
     end
-    return (; blocks, problems = found)
+    return (; blocks, problems = found, notes)
 end
 
 function wired_inputs(doc, prefix = "", found = Set{String}())

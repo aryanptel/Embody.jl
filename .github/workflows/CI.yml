@@ -40,6 +40,12 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }};os=${{ matrix.os }};cpu=haswell
           include-matrix: "false"
           delete-old-caches: "false"
+      # A new release of a dependency then neither breaks a pull request nor has to be compiled first.
+      - name: Use the tested package versions
+        shell: bash
+        run: |
+          manifest="Manifest-v$(julia --startup-file=no -e 'print(VERSION.major, ".", VERSION.minor)').toml"
+          cp "$manifest.default" "$manifest"
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: false     # nothing reads it, and it makes the tests much slower

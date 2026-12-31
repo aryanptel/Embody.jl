@@ -33,6 +33,12 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};cpu=haswell
+      # A new release of a dependency then neither breaks a pull request nor has to be compiled first.
+      - name: Use the tested package versions
+        shell: bash
+        run: |
+          manifest="Manifest-v$(julia --startup-file=no -e 'print(VERSION.major, ".", VERSION.minor)').toml"
+          cp "$manifest.default" "$manifest"
       - run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
       - run: npm install --no-save playwright-core@1
       - run: julia --project=. test/page/run.jl

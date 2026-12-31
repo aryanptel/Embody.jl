@@ -224,9 +224,9 @@ add!(model, "right", ModelReference("engine.toml"))
 In the editor, type the file name in the block's settings, relative to the folder of the model.
 Double-click the block to open that file in a window of its own.
 
-The editor has to know the folder of the model to find the files it uses. `open_editor("model.toml")` always tells it. The browser does
-not, when you press **Open**, so Embody then looks for the same file in Julia's current folder and the folders inside it, and in the
-examples. If it finds none, start the editor with the path of the model.
+The editor has to know the folder of the model to find the files it uses. `open_editor("model.toml")` and **Open** always tell
+it. The browser's own file window does not, so Embody then looks for the same file in Julia's current folder and the folders inside it,
+and in the examples.
 
 **Examples → autopilot modes** shows all three: an aircraft from its own file, an autopilot that is
 enabled in flight, and a triggered part that stores the pitch angle to hold at that moment.

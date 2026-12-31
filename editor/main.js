@@ -7,8 +7,9 @@ import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
 import { openCode, openTest } from "./code.js";
 import { openDialog } from "./dialog.js";
+import { chooseFile } from "./files.js";
 import { openShortcuts } from "./help.js";
-import { hideReport, importSimulink, isSimulink, showReport } from "./simulink.js";
+import { contentOf, hideReport, importSimulink, isSimulink, showReport } from "./simulink.js";
 import { drawInspector, onOpenReference } from "./inspector.js";
 import { closeMenu, menuItem, openMenu } from "./points.js";
 import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, setStale } from "./scopes.js";
@@ -310,12 +311,20 @@ function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked =
 // An imported model is new, so it has to be saved as a file of its own.
 async function openFile(chosen, handle) {
   if (!isSimulink(chosen.name)) return openText(await chosen.text(), { ...(handle && { handle }), name: chosen.name });
-  await importSimulink(chosen, answer => {
-    show(answer.document, null);
-    markSaved("");
-    showReport(chosen.name, answer, goToBlock);
-    fit();
-  });
+  await importSimulink(chosen.name, await contentOf(chosen), showImport(chosen.name));
+}
+const showImport = name => answer => {
+  show(answer.document, null);
+  markSaved("");
+  showReport(name, answer, goToBlock);
+  fit();
+};
+
+// Open a file whose path is known, so that Save can write to it.
+async function openPath({ name, path }) {
+  if (isSimulink(name)) return importSimulink(name, { path }, showImport(name));
+  const answer = await call("open_path", { path });
+  show(answer.document, { path: answer.path });
 }
 
 // Select a block anywhere in the model, by its full name.
@@ -337,7 +346,11 @@ async function openText(text, newFile) {
 const findFile = async (name, text) => (await call("find_file", { name, text })).path;
 
 async function open() {
-  if (!mayDiscard()) return;
+  if (mayDiscard()) await chooseFile({ title: "Open", purpose: "model", open: openPath, browse: guard(openInBrowser) });
+}
+
+// With the browser's own file window, for example if Julia runs on another computer.
+async function openInBrowser() {
   if (!pickers) { byId("file-input").click(); return; }
   const [handle] = await window.showOpenFilePicker(readable);
   await openFile(await handle.getFile(), handle);
@@ -360,11 +373,11 @@ async function save() {
   const state = snapshot();
   if (file?.path) {
     try {
-      await call("save", { document: app.root });
+      await call("save", { document: app.root, path: file.path });
     } catch (error) {
       if (error.status !== 409) throw error;
       if (!confirm("Another program has changed this file. Replace it with the model shown here?")) return;
-      await call("save", { document: app.root, overwrite: true });
+      await call("save", { document: app.root, path: file.path, overwrite: true });
     }
   } else if (file?.handle) await writeTo(file.handle);
   else return saveAs();
@@ -471,7 +484,7 @@ byId("step").addEventListener("change", event => {
 byId("search").addEventListener("input", drawLibrary);
 
 document.addEventListener("keydown", event => {
-  if (byId("dialog").open || plotsOnly) return;
+  if (byId("dialog").open || byId("file-window").open || plotsOnly) return;
   if (event.target.closest(".scope-window") && !(event.ctrlKey || event.metaKey)) return;
   const typing = event.target.matches("input, select"), key = event.key.toLowerCase();
   const does = action => { event.preventDefault(); action(); };

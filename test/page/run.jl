@@ -251,11 +251,24 @@ mktempdir() do folder
     archive = Embody.ZipFile.Writer(file)
     write(Embody.ZipFile.addfile(archive, "simulink/blockdiagram.xml"), SIMULINK_MODEL)
     close(archive)
+    mkpath(joinpath(folder, "inside"))
+    write(joinpath(folder, "inside", "gain.toml"), "format_version = 1\nname = \"gain\"\n[[blocks]]\nname = \"g\"\ntype = \"Gain\"\n")
+    write(joinpath(folder, "inside", "broken.toml"), "no model")
     write(joinpath(folder, "params.m"), "K = 3 / 2;     % a gain\nif MODE == 1\n    DEN = [2 1];\nend\n")
     session = Embody.start_editor()
     try
         run(`node $(joinpath(@__DIR__, "simulink.mjs")) $(Embody.editor_url(session)) $file $(joinpath(folder, "params.m"))`)
     finally
         close(session)
+    end
+
+    # Choose files in the window of the editor, which begins in Julia's current folder.
+    cd(folder) do
+        session = Embody.start_editor()
+        try
+            run(`node $(abspath(@__DIR__, "files.mjs")) $(Embody.editor_url(session))`)
+        finally
+            close(session)
+        end
     end
 end

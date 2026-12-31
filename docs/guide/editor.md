@@ -50,6 +50,14 @@ The editor checks the model as you work and lists any problems under the diagram
 A note, marked ⓘ, does not stop a run. It tells you about an [algebraic loop](troubleshooting.md#algebraic-loops), which may be there by mistake.
 A model can run once the list is empty.
 
+## Opening files
+
+**Open** first shows the folder of the model, or else Julia's current folder. So `cd("models")` at the Julia prompt chooses where a new
+editor begins. After that, it shows the folder of the last file you opened. Click a folder to go inside, or type a path and press Enter.
+Double-click a file to open it. The links below the path go to Julia's current folder and to your home folder.
+
+**Save** writes to the file that you opened. **Use the browser's file window** is for the case that Julia runs on another computer.
+
 ## Settings
 
 A setting can be:

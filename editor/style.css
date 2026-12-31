@@ -270,6 +270,24 @@ kbd { font: inherit; font-size: 12px; background: var(--ground); border: 1px sol
 #toast.shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #toast, .switch, .switch::before { transition: none; } }
 
+/* The file window */
+#file-window { width: 680px; max-width: 96vw; overflow: hidden; }
+#file-window form { display: flex; flex-direction: column; height: min(560px, 88vh); }
+#file-window header, #file-window footer { flex: none; }
+#file-window .where { display: flex; gap: 6px; padding: 12px 18px 8px; }
+#file-window .where input { flex: 1; min-width: 0; }
+#file-window .places { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 18px 10px; }
+#file-window .complaint { padding: 0 18px 8px; }
+#file-window .complaint:empty { display: none; }
+#file-window .entries { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); padding: 6px 10px; }
+#file-window .entries p { padding: 8px; color: var(--muted); }
+#file-window .entry { display: flex; align-items: center; gap: 8px; width: 100%; border-color: transparent; background: none; text-align: left; padding: 3px 8px; }
+#file-window .entry svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.4; }
+#file-window .entry span { flex: 1; overflow-wrap: anywhere; }
+#file-window .entry small { color: var(--muted); }
+#file-window .entry[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+#file-window footer .link { margin-right: auto; }
+
 /* C code */
 dialog:has(.code) { width: 880px; max-width: 96vw; }
 .code > p { margin: 12px 18px; }

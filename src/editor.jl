@@ -20,7 +20,7 @@ mutable struct EditorSession
     token::String                     # proves a request comes from our own page
     model::Union{Nothing, Model}       # the one in the workspace that the page shows, if any
     lock::ReentrantLock                # held while that model is read or changed
-    path::Union{Nothing, String}       # the only file the editor may write
+    path::Union{Nothing, String}       # the only file the editor may write: the one it opened
     savedText::Union{Nothing, String} # what we last read from or wrote to `path`
     workspace::Union{Nothing, Module}  # where variables are read and `out` is set
     server::Any
@@ -33,12 +33,13 @@ mutable struct EditorSession
     live::Union{Nothing, LiveRun}      # the run that is going on
     liveModel::Any                    # its document, scopes and displays, and the keys it listens to
     finished::Union{Nothing, SimulationResult}    # the last run of the model, to go on from
+    folder::Union{Nothing, String}     # where the last file was opened in the file window
 end
 function EditorSession(
         token, path = nothing, savedText = nothing, workspace = nothing, model = nothing)
     EditorSession(
         token, model, ReentrantLock(), path, savedText, workspace, nothing, false,
-        0, Base.Event(), EditorSession[], Run[], nothing, nothing, nothing, nothing)
+        0, Base.Event(), EditorSession[], Run[], nothing, nothing, nothing, nothing, nothing)
 end
 
 function editor_url(session::EditorSession)
@@ -265,15 +266,24 @@ function respond_api(session::EditorSession, action, body)
     elseif action == "format"
         return reply_json((; text = format_document(get_document(body))))
     elseif action == "save"
+        # The page can be older than the last file that was opened, in a second tab for example.
+        get(body, "path", session.path) == session.path ||
+            throw(ArgumentError("this window now belongs to another file; use Save as"))
         return save_document(session, format_document(get_document(body)),
             get(body, "overwrite", false) ===
             true)
     elseif action == "import"
         return reply_json(import_for_page(session, body))
     elseif action == "read_parameters"
-        found = read_parameters(get_text(body, "text", ""), look_up_typed(session, body))
+        text = haskey(body, "path") ? script_text(last(chosen_file(session, get_text(body, "path", ""), [".m"]))) :
+               get_text(body, "text", "")
+        found = read_parameters(text, look_up_typed(session, body))
         return reply_json((; found.unclear, found.unused,
             values = Dict(name => matlab_text(value) for (name, value) in found.values)))
+    elseif action == "list_folder"
+        return reply_json(list_folder(session, get(body, "path", nothing), get_text(body, "purpose", "model")))
+    elseif action == "open_path"
+        return reply_json(open_chosen!(session, get_text(body, "path", "")))
     elseif action == "find_file"
         return reply_json((;
             path = find_model_file(session, get_text(body, "name", ""), get_text(body, "text", ""))))
@@ -355,14 +365,20 @@ function save_document(session::EditorSession, text, overwrite)
 end
 
 # A Simulink® model as a document for the page, or the variables that need a value first. The page sends the
-# content of the file as hexadecimal digits, and the values as the user typed them.
+# path of the file, or its content as hexadecimal digits, and the values as the user typed them.
 function import_for_page(session::EditorSession, body)
-    name, digits = basename(get_text(body, "name", "")), get_text(body, "content", "")
-    content = try
-        hex2bytes(digits)
-    catch err
-        err isa ArgumentError || rethrow()
-        throw(ArgumentError("the content of the file did not arrive"))
+    name = basename(get_text(body, "name", ""))
+    content = if haskey(body, "path")
+        path, found = chosen_file(session, get_text(body, "path", ""), [".slx", ".mdl"])
+        name = basename(path)
+        found
+    else
+        try
+            hex2bytes(get_text(body, "content", ""))
+        catch err
+            err isa ArgumentError || rethrow()
+            throw(ArgumentError("the content of the file did not arrive"))
+        end
     end
     given = typed_values(session, body)
     result = convert_simulink(read_simulink(name, content), name, given, session.workspace)

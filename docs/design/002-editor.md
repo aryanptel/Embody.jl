@@ -144,17 +144,19 @@ Several windows can show the same model.
 - The server only accepts connections from this computer.
 - Every request needs a random token, given to the page in its address. Other web
   pages can reach the server but cannot know the token.
-- The server can write only the file named in `open_editor(path)`. A model used by it opens in a
-  window and server of its own, by the same function. Other files are opened
-  and saved by the browser's own file dialogs.
+- The server can write only one file: the one named in `open_editor(path)`, or the last model that the user
+  opened in the file window. Each request to save names the file, so an older tab cannot write to a newer
+  one. A model used by this one opens in a window and server of its own.
+- The file window of **Open** and **Read a MATLAB file…** is part of the page. For it, the server lists folders and
+  reads files, but only those ending with `.toml`, `.slx`, `.mdl` or `.m`. **Save as** uses the browser's own window.
 - Opening a model never runs code from it.
 
 ## Known limits
 
 - A subsystem cannot be ungrouped except by undoing.
-- A browser does not tell where a file it opened is. A model opened that way looks for the
+- A browser does not tell where a file is that was opened with its own window. A model opened that way looks for the
   files it uses in Julia's current folder, and the panel on the right says so.
-- Opening and saving through file dialogs needs Edge or Chrome. Other browsers fall
+- Saving with **Save as** needs Edge or Chrome. Other browsers fall
   back to uploading and downloading.
 - The automated tests of the page cover only moving wires so far (`test/page`); those of the server and the file format cover more.
 

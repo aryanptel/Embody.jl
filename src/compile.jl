@@ -175,6 +175,7 @@ end
 # A model prepared for simulation: docs/design/001-engine.md, section 3.
 struct CompiledModel
     runners::Vector{BlockRunner}      # in execution order
+    loops::Vector{AlgebraicLoop}      # in the same order
     signals::Vector{Float64}          # every block output
     x::Vector{Float64}                # continuous states of all blocks
     dx::Vector{Float64}
@@ -237,12 +238,22 @@ function compile(model::Model; form = identity)
     runners = BlockRunner[]
     watchers = Tuple{BlockRunner, UnitRange{Int}}[]
     turning, turners = Float64[], Tuple{BlockRunner, UnitRange{Int}}[]
-    order, owner = sorted_blocks(model), zeros(Int, signalCount)
+    (order, loops), owner = sorted_blocks(model), zeros(Int, signalCount)
     kept, always = zero(signals), always_on()
+    copies = Tuple{Vector{Float64}, UnitRange{Int}}[]        # inputs of blocks that feed themselves
     for i in order
         block, range = model.blocks[i], stateRanges[i]
         y = ntuple(j -> port_view(signals, outputSlots[(i, j)]), length(outports(block)))
-        u = ntuple(j -> port_view(signals, outputSlots[model.sources[(i, j)]]), length(inports(block)))
+        # A block may write its outputs while it still reads its inputs, so one that feeds itself reads a copy.
+        direct = feedthrough(block)
+        u = ntuple(length(inports(block))) do j
+            source = model.sources[(i, j)]
+            slot = outputSlots[source]
+            source[1] == i && direct[j] || return port_view(signals, slot)
+            values = zeros(length(slot.range))
+            push!(copies, (values, slot.range))
+            return port_view(values, eachindex(values), slot.size)
+        end
         rate, z = sample_time(block), copy(initial_discrete(block))
         every = rate isa Periodic ? multiples[findfirst(==(rate.period), periods)] :
                 rate isa Triggered ? -1 : 0
@@ -263,6 +274,14 @@ function compile(model::Model; form = identity)
         end
     end
 
+    places = Dict(i => k for (k, i) in enumerate(order))
+    solvers = map(loops) do loop
+        guessed = [places[i] for i in loop.guessed]
+        AlgebraicLoop(loop.places, guessed, [runners[k].range for k in guessed],
+            describe_loop(model, loop_path(model, loop)),
+            filter(((_, range),) -> any(k -> range ⊆ runners[k].range, guessed), copies))
+    end
+
     # An input is stored where its source is. If a block has an input and an
     # output of the same name, the output takes the name.
     slots = Dict{String, SignalSlot}()
@@ -281,7 +300,7 @@ function compile(model::Model; form = identity)
 
     times = Float64[t for block in model.blocks for t in switch_times(block)]
     return CompiledModel(
-        runners, signals, x, dx, clock, slots, sort!(unique!(times)), base_s, multiples,
+        runners, solvers, signals, x, dx, clock, slots, sort!(unique!(times)), base_s, multiples,
         on, copy(on), watchers, turning, turners,
         minimum(largest_step, model.blocks; init = Inf),
         minimum(usual_step, model.blocks; init = Inf),
@@ -297,8 +316,15 @@ port_view(signals, range, size::Dims{2}) = reshape(view(signals, range), size)
 function evaluate_outputs!(compiled::CompiledModel, x, t, mode = compiled.usualMode)
     copyto!(compiled.x, x)
     compiled.clock[] = t
-    for runner in compiled.runners
-        run_outputs!(runner, mode)
+    (; runners, loops) = compiled
+    next = 1
+    for loop in loops
+        foreach(k -> run_outputs!(runners[k], mode), next:(first(loop.places) - 1))
+        solve_loop!(compiled, loop, mode)
+        next = last(loop.places) + 1
+    end
+    for k in next:length(runners)
+        run_outputs!(runners[k], mode)
     end
     return nothing
 end

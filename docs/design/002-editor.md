@@ -16,7 +16,7 @@ Julia checks it, runs it and writes the file.
 ## Principles
 
 - **The rules exist once, in Julia.** After every change the page sends the whole
-  model to be checked, and gets back each block's ports and a list of problems. The
+  model to be checked, and gets back each block's ports and a list of problems, and one of notes that do not stop a run. The
   page never decides for itself whether a connection is valid.
 - **One layout for a model.** The page, the server and the file use the same
   structure, so there is nothing to convert.

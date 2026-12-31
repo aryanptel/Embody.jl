@@ -8,7 +8,7 @@ See `docs/design/001-engine.md` for the design.
 """
 module Embody
 
-using LinearAlgebra: I, diagm, eigvals, issuccess, lu, mul!, norm
+using LinearAlgebra: I, diagm, eigvals, issuccess, lu, mul!, norm, opnorm
 import HTTP, ISAtmosphere, JSON, Random, TOML
 import Geodesy, GLFW
 using Base.CoreLogging: NullLogger, current_logger, with_logger
@@ -47,7 +47,7 @@ export ZeroOrderHold, UnitDelay, DiscreteIntegrator, DiscreteTransferFunction,
 export PID, Saturation, RateLimiter, DeadZone, Quantiser, Relay, Backlash, Switch, Compare,
        Logic, Lookup1D, Lookup2D
 export Mux, Demux, Selector, BusCreator, BusSelector, Goto, From, Subsystem, ModelReference,
-       Inport, Outport, Scope, ToWorkspace
+       Inport, Outport, Scope, Display, ToWorkspace
 
 include("interface.jl")
 include("display.jl")
@@ -76,6 +76,7 @@ include("gates.jl")
 include("flatten.jl")
 include("order.jl")
 include("sampling.jl")
+include("loops.jl")
 include("compile.jl")
 include("live.jl")
 include("results.jl")

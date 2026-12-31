@@ -8,6 +8,8 @@ export const app = {
   library: new Map(),       // type name => its description
   ports: {},                // full block name => { inputs, outputs }
   problems: [],             // from the last check or run
+  displays: {},             // full name of a Display block => the numbers it shows, from the last run
+  notes: [],                // from the last check: worth knowing, but nothing that stops a run
   workspace: [],            // variables of the Julia workspace: { name, value }
   sharesWorkspace: false,
   selection: new Set(),     // block names
@@ -231,10 +233,12 @@ async function checkNow() {
     if (JSON.stringify(answer.workspace) !== JSON.stringify(app.workspace)) lastRun.number = -1;
     app.workspace = answer.workspace;
     app.sharesWorkspace = answer.shares_workspace;
+    app.notes = answer.notes;
     app.problems = lastRun.number === number ? lastRun.problems : answer.problems.filter(p => p.level === "error");
     if (app.linked && answer.trouble) app.behind = true;
     if (answer.trouble) app.problems = [{ level: "error", message: answer.trouble, blocks: [], connection: null, at: "" }, ...app.problems];
   } catch (error) {
+    app.notes = [];
     app.problems = [{ level: "error", message: error.message, blocks: [], connection: null, at: "" }];
   }
   app.onChange();
@@ -461,6 +465,15 @@ async function applySettings(name, values, also) {
 
 // Connect an output to a scope, which takes signals of any size and as many as wanted.
 // `input` is where, or nothing for the first free one, or a new one.
+// Connect an output to a Display block, which takes on the size of the signal.
+export async function connectToDisplay(from, block) {
+  const [source, output] = split(from), to = `${block.name}.in`;
+  const size = portsOf(findBlock(source)).outputs.find(p => p.name === output)?.size ?? [];
+  await changeSettings(block.name, { size: size.length ? size : undefined }, doc => {
+    doc.connections = [...doc.connections.filter(c => c.to !== to), wireOf(from, to, signalName(from, doc))];
+  });
+}
+
 export async function connectToScope(from, block, input) {
   const inputs = portsOf(block).inputs, source = split(from);
   const isFree = p => !app.doc.connections.some(c => c.to === `${block.name}.${p.name}`);

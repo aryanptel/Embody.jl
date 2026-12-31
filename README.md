@@ -110,7 +110,7 @@ The block library can be extended in four ways:
 | Sampled | `ZeroOrderHold`, `UnitDelay`, `DiscreteIntegrator`, `DiscreteTransferFunction`, `DiscreteStateSpace` |
 | Routing | `Mux`, `Demux`, `Selector`, `BusCreator`, `BusSelector`, `Goto`, `From` |
 | Subsystems | `Subsystem` (always running, enabled or triggered), `ModelReference`, `Inport`, `Outport` |
-| Viewing | `Scope`, `ToWorkspace` |
+| Viewing | `Scope`, `Display`, `ToWorkspace` |
 | Flight | `Atmosphere`, `Gravity`, `FlightGear`, `FlightGearControls`, `ArduPilot` |
 | Live | `Keyboard`, `Joystick`, `UDPSend`, `UDPReceive` |
 | User-defined | `Formula`, `JuliaFunction` |

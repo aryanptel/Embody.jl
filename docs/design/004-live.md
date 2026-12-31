@@ -21,6 +21,7 @@ reports it, since rushing afterwards would surprise a pilot. Steps are at most 0
 
 `LiveRun` is what a run shares with the outside: pause, stop, held keys, and the signals recorded so far. The editor's page asks for these five
 times a second and gets the run so far as if it were a finished one, so scopes need no second way to draw.
+The answer also has the last values for the `Display` blocks. The page changes only their numbers, without drawing the diagram again.
 
 ## Links
 

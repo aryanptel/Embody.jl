@@ -1,7 +1,7 @@
 // The diagram: drawing it, and everything done to it with the mouse.
 import { byId, svg, toast } from "./dom.js";
-import { addBlock, app, commit, connect, connectToScope, findBlock, place, portsOf, problemsHere, setBends, shiftBends, signalName, snapshot, split, wiresWithin, wireTo } from "./model.js";
-import { allPorts, boxOf, drawBlock, GRID, portPosition, setSize } from "./shapes.js";
+import { addBlock, app, commit, connect, connectToDisplay, connectToScope, findBlock, place, portsOf, problemsHere, setBends, shiftBends, signalName, snapshot, split, wiresWithin, wireTo } from "./model.js";
+import { allPorts, boxOf, displayText, drawBlock, GRID, portPosition, setSize } from "./shapes.js";
 import { openNameBox, openPointMenu, pointMark, pointOn } from "./points.js";
 import { branchPoints, goesAcross, movePiece, pathThrough, routeAll, segments } from "./routing.js";
 
@@ -85,6 +85,15 @@ export function draw() {
       ]),
       app.doc.blocks.map(b => drawBlock(b, wrong.has(b.name), connected)),
       overlay));
+}
+
+// New numbers for the Display blocks, several times a second during a run, so without drawing all the rest again.
+export function showValues(displays) {
+  app.displays = displays;
+  for (const node of canvas.querySelectorAll("text.number")) {
+    const block = findBlock(node.dataset.block);
+    if (block) node.textContent = displayText(block, Number(node.dataset.index));
+  }
 }
 
 const area = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
@@ -303,6 +312,7 @@ canvas.addEventListener("pointerup", event => {
       const [from, to] = done.port.output ? [done.port.path, target.path] : [target.path, done.port.path];
       const [name, input] = split(to), taken = app.doc.connections.some(c => c.to === to);
       if (findBlock(name).type === "Scope" && !taken) connectToScope(from, findBlock(name), input);
+      else if (findBlock(name).type === "Display" && !taken) connectToDisplay(from, findBlock(name));
       else if (connect(from, to)) toast(`${to} had another wire, which this one replaces.`);
     } else if (!dragged) {
       app.selection = new Set([split(done.port.path)[0]]);

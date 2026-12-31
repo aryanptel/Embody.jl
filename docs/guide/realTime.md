@@ -2,7 +2,7 @@
 
 A model can run in step with the clock, so that a person can fly it and other programs can take part. Tick **Real time** in the
 toolbar, or in code use `simulate(model; stop = 60, pace = 1)`. With `pace = 0.5`, it runs at half speed. The scopes show the last 30 seconds while the
-model runs, and **Pause** holds it.
+model runs, `Display` blocks show the present values, and **Pause** holds it.
 
 ## Flying with the keyboard
 

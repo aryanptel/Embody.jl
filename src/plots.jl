@@ -51,6 +51,18 @@ function describe_scopes(model)
     return found
 end
 
+# The full names of the `Display` blocks that the page can show.
+function display_names(model)
+    [prefix * name for (level, prefix) in all_levels(model)
+     for (name, block) in zip(level.names, level.blocks)
+     if block isa Display && shown_name(model, prefix * name) == prefix * name]
+end
+
+# The last value of the signal at each of these blocks, as a list of numbers, column by column.
+function last_values(result::SimulationResult, names)
+    Dict(name => to_json(result.values[result.slots["$name.in"].range, end]) for name in names)
+end
+
 function find_run(session::EditorSession, number)
     k = findfirst(run -> run.number == number, session.runs)
     k === nothing && throw(ArgumentError("run $number is no longer kept"))

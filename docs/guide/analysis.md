@@ -9,7 +9,7 @@ goes through these steps:
 4. **Tune:** find gains for the controller.
 5. **Check:** simulate the full model with those gains, also at other operating points.
 
-In the editor, the first three are under **Trim / linearise** in the toolbar.
+In the editor, the first three are under **Trim / linearise** in the toolbar that **Tools** opens.
 
 ![The Trim and linearise window, with the Bode plot of a motor](../images/trimLinearise.jpg)
 

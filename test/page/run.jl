@@ -166,6 +166,14 @@ mktempdir() do folder
     end
 end
 
+# The tools around the diagram.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "look.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # Arrange diagrams of the examples.
 session = Embody.start_editor()
 try

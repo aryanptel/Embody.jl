@@ -14,17 +14,50 @@ function chosen() {
   return app.path.length ? app.path.join("/") : null;
 }
 
-// `onRuns` is given the answer of a test, whose two runs can be plotted.
-export async function openCode(onProblems, onRuns) {
-  const subsystem = chosen();
+async function convert(subsystem, onProblems) {
   const answer = await ask("c_code", { subsystem });
   onProblems(answer.problems ?? []);
   if (answer.problems) {
     if (subsystem === null) toast("To convert only the controller, select its subsystem first.", 6);
-    return;
+    return null;
   }
-  show(subsystem, answer, { onProblems, onRuns });
+  return answer;
 }
+
+// `onRuns` is given the answer of a test, whose two runs can be plotted.
+export async function openCode(onProblems, onRuns) {
+  const subsystem = chosen(), answer = await convert(subsystem, onProblems);
+  if (answer) show(subsystem, answer, { onProblems, onRuns });
+}
+
+// Test at once, without looking at the C code first.
+export async function openTest(onProblems, onRuns) {
+  const subsystem = chosen(), reports = { onProblems, onRuns };
+  if (subsystem === null) return toast("Select the subsystem of the controller first. The test runs its C code in the model.", 6);
+  const answer = await convert(subsystem, onProblems);
+  if (!answer) return;
+  if (answer.period !== null) return testInLoop(subsystem, null, reports);
+  const every = stepBox();
+  const form = html("form", { class: "code", onsubmit: event => { event.preventDefault(); attempt(() => testEvery(subsystem, every, reports))(); } },
+    heading(`SIL test: ${subsystem}`),
+    html("p", {}, "This controller has no sample time, so it can run at any rate. ", html("label", {}, "Test every (s) ", every)),
+    html("footer", {}, button("Cancel", () => dialog.close()), html("button", { class: "primary" }, "Test")));
+  dialog.replaceChildren(form);
+  dialog.showModal();
+  every.select();
+}
+
+// A controller without a sample time can run at any rate, so the test must be told one.
+const stepBox = () => html("input", { value: "0.01", size: "6", "aria-label": "Seconds between steps in the test" });
+function testEvery(subsystem, every, reports) {
+  const step = Number(every.value);
+  if (!(step > 0 && Number.isFinite(step))) return toast("The time between steps must be a positive number of seconds.");
+  return testInLoop(subsystem, step, reports);
+}
+
+const attempt = action => async () => {
+  try { await action(); } catch (error) { if (error.name !== "AbortError") toast(error.message, 8); }
+};
 
 const button = (label, action, attributes = {}) => html("button", { type: "button", onclick: action, ...attributes }, label);
 const heading = (text, close = () => dialog.close()) => html("header", {}, text, button("×", close, { class: "close", "aria-label": "Close" }));
@@ -37,16 +70,8 @@ function show(subsystem, { files, period }, reports) {
     text.scrollTop = 0;
     tabs.forEach((tab, k) => tab.setAttribute("aria-selected", files[k] === file));
   };
-  // A controller without a sample time can run at any rate, so the test must be told one.
-  const every = html("input", { value: "0.01", size: "6", "aria-label": "Seconds between steps in the test" });
-  const test = () => {
-    const chosen = period === null ? Number(every.value) : null;
-    if (chosen !== null && !(chosen > 0 && Number.isFinite(chosen))) return toast("The time between steps must be a positive number of seconds.");
-    return testInLoop(subsystem, chosen, reports);
-  };
-  const attempt = action => async () => {
-    try { await action(); } catch (error) { if (error.name !== "AbortError") toast(error.message, 8); }
-  };
+  const every = stepBox();
+  const test = () => period === null ? testEvery(subsystem, every, reports) : testInLoop(subsystem, null, reports);
   dialog.replaceChildren(html("div", { class: "code" },
     heading(`C code: ${subsystem ?? app.root.name}`),
     html("p", {}, period === null ? "It has no sample time, so it can run at any rate." : `Call the step function every ${period} s.`,
@@ -73,6 +98,7 @@ async function testInLoop(subsystem, period, { onProblems, onRuns }) {
   dialog.replaceChildren(html("div", { class: "code" }, heading(name, stop),
     html("p", { role: "status" }, "Compiling the C code, and running the model with and without it…"),
     html("footer", {}, button("Stop", stop))));
+  if (!dialog.open) dialog.showModal();
   dialog.addEventListener("close", stop, { once: true });       // with the Escape key
   let answer;
   try {

@@ -7,21 +7,26 @@ open_editor()                   # an empty diagram
 open_editor("motor.toml")       # a model file, new or existing
 ```
 
-The block library is on the left, the diagram in the middle, and the properties of whatever you select on the right. The window
+The block library is on the left, the diagram in the middle, and the properties of whatever you select on the right. The bar at the
+top has the files on the left and the simulation on the right. The bar above the diagram shows where you are in the model, and has the
+tools for the selection and **Plot signals**. **Tools** in the top bar opens a toolbar with **Trim / linearise**, **C code** and
+**Test C code (SIL)**, and it stays open until you press it again. The tools below the diagram are for the view. **Shortcuts** in the lower right corner, or the ? key,
+lists everything the mouse and the keys do. The window
 fills the screen when it opens. Press F11 to hide the taskbar and the title bar too, and again to bring them back.
 
 ## Drawing a diagram
 
 | To | Do |
 |---|---|
-| Add a block | Drag it from the library, or click it there |
+| Add a block | Drag it from the library, or click it there. Or double-click an empty place, type a part of its name and press Enter |
+| Search the library | / |
 | Connect | Drag from port to port. An output can feed many inputs, but an input has one source |
 | Move a wire | Drag a part of it sideways. It stays there, and stretches when a block moves. To undo this later, click the wire and press **Route automatically** in the panel |
 | Change the size of a block | Select it and drag one of its corners. Ports spread along a taller block, and a wider block shows more of a long value. **Automatic size** in the panel undoes this later |
-| Arrange a diagram | Double-click an empty place and choose **Auto arrange**. It places the blocks and wires of the diagram shown so that few wires cross, and one undo takes it back. The insides of subsystems stay as they are |
+| Arrange a diagram | Press **Auto arrange** below the diagram. It places the blocks and wires of the diagram shown so that few wires cross, and one undo takes it back. The insides of subsystems stay as they are |
 | Name a signal | Double-click its wire and type, or click the wire and use the panel. An empty name takes it away |
 | Change settings | Click a block, type in the panel on the right and press Enter. Or double-click the block |
-| Hide a side panel | Click the narrow bar beside it, and again to bring it back |
+| Hide a side panel | Press the button at that end of the bar above the diagram, and again to bring it back |
 | See signals | Connect them to a `Scope`, run, and double-click the scope. Or press **Plot signals** to choose any signal |
 | Add a signal to a scope | Drag a wire onto the scope. It gets another input if all are taken |
 | Select several blocks | Shift+click, or drag around them |
@@ -79,7 +84,7 @@ There are two ways to look at signals:
 - A **`Scope`** block belongs to the diagram and shows the signals connected to it. Drag each wire onto the scope: it adds an input when
   all are taken, and takes on the size of the signal. In its settings, **Plots** puts the signals in one plot or each in its own,
   and **Labels** names them, as in `target, speed`.
-- **Plot signals** in the toolbar lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
+- **Plot signals** above the diagram lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
   this.
 
 ![The window of Plot signals, with the speed of a motor, its target, and a table of measurements](../images/plotSignals.jpg)

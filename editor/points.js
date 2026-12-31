@@ -59,7 +59,7 @@ export function openNameBox(from, x, y) {
 }
 
 let menu = null;
-function closeMenu() { menu?.remove(); menu = null; }
+export function closeMenu() { menu?.remove(); menu = null; }
 
 export function openPointMenu(from, x, y) {
   const now = pointOn(from), signal = fullName(from);
@@ -77,13 +77,13 @@ export function openMenu(x, y, ...items) {
   document.body.append(menu);
   menu.style.left = Math.min(x, innerWidth - menu.offsetWidth - 4) + "px";
   menu.style.top = Math.min(y, innerHeight - menu.offsetHeight - 4) + "px";
-  menu.querySelector("button:enabled")?.focus();
+  menu.querySelector("input, button:enabled")?.focus();
 }
 addEventListener("pointerdown", event => { if (menu && !menu.contains(event.target)) closeMenu(); }, true);
 addEventListener("keydown", event => {
   if (!menu) return;
   event.stopPropagation();
-  const move = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[event.key];
+  const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (event.key === "Escape") closeMenu();
-  else if (move) { event.preventDefault(); const next = document.activeElement[move]; if (next?.matches("button")) next.focus(); }
+  else if (move) { event.preventDefault(); const items = [...menu.querySelectorAll("input, button:enabled")]; items[items.indexOf(document.activeElement) + move]?.focus(); }
 }, true);

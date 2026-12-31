@@ -42,11 +42,20 @@ grid. The library is loaded only when it is first needed.
 
 ## Look
 
-People who know the Simulink editor should feel at home, so this one follows the same
-conventions: a triangle for a gain, a round sum, `1/s` for an integrator, a black bar
-for a mux, open arrowheads on unconnected ports, a toolstrip, a library with pictures,
-a parameter dialog on double-click and dark scope windows.
+Diagrams follow the conventions of the Simulink editor, so people who know it can read and draw them at once: a triangle for
+a gain, a round sum, `1/s` for an integrator, a black bar for a mux, open arrowheads on unconnected ports, a library with pictures,
+a parameter dialog on double-click and dark scope windows. **The look of the blocks stays as it is.**
 
+Everything around the diagram has a look of its own, with ideas that several block diagram editors share: an action bar instead of
+a toolstrip, tools for the view on the canvas, and a search for blocks where you double-click (Node-RED, n8n, draw.io).
+
+- The colours are variables at the top of `style.css`, all of one family: a dark teal frame above and below, pale bars and side panels, and
+  a plain white diagram without a grid. The teal of the icon marks what can be pressed or is chosen, and red is for problems.
+- Tools for analysis and code are in a toolbar that **Tools** opens. A new one needs a button in `#toolbar` of `index.html` and an action of the
+  same name in `main.js`. What belongs to every run or edit stays in the bars that are always there.
+- Buttons that everybody knows have only an icon in a narrow window. Every one has a title that says what it does, with its key.
+- Buttons that need a selection are always there, and pale without one, so that nothing moves.
+- `fit` keeps the model above the tools for the view.
 - These are common symbols of control engineering, and every one is drawn here in
   `shapes.js` and `index.html`. **Do not copy or trace** MathWorks' icons, artwork,
   logo or documentation, and do not suggest that the project is connected to them.

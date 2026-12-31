@@ -2,13 +2,14 @@ import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
   fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
-import { addInMiddle, busyWithMouse, cancelGesture, draw, fit, onOpenBlock, onOpenEmpty, zoom } from "./canvas.js";
+import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
-import { openCode } from "./code.js";
+import { openCode, openTest } from "./code.js";
 import { openDialog } from "./dialog.js";
+import { openShortcuts } from "./help.js";
 import { drawInspector, onOpenReference } from "./inspector.js";
-import { menuItem, openMenu } from "./points.js";
+import { closeMenu, menuItem, openMenu } from "./points.js";
 import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, setStale } from "./scopes.js";
 import { thumbnail } from "./shapes.js";
 
@@ -38,6 +39,7 @@ app.onChange = () => {
   byId("flip").disabled = app.selection.size === 0;
   byId("group").disabled = app.selection.size === 0;
   byId("delete").disabled = app.selection.size === 0 && !app.wire;
+  byId("arrange").disabled = app.doc.blocks.length < 2;
   byId("hint").hidden = app.doc.blocks.length > 0;
   const stop = byId("stop-time");
   if (document.activeElement !== stop) stop.value = app.root.simulation.stop ?? 10;
@@ -50,9 +52,10 @@ app.onChange = () => {
   const name = file?.path?.split(/[\\/]/).at(-1) ?? file?.name ?? (app.linked ? "In the Julia workspace, not saved to a file" : "Not saved to a file");
   byId("file-name").textContent = (isDirty() ? "● " : "") + name;
   byId("file-name").title = isDirty() ? "There are unsaved changes" : "";
-  byId("path-bar").replaceChildren(...[app.root.name, ...app.path].flatMap((name, k) => ["▸ ",
-    k === app.path.length ? html("strong", {}, name) : html("button", { class: "link", onclick: () => goTo(app.path.slice(0, k)) }, name), " "]));
+  byId("path-bar").replaceChildren(...[app.root.name, ...app.path].flatMap((name, k) => [k > 0 && html("span", { "aria-hidden": "true" }, "›"),
+    k === app.path.length ? html("strong", {}, name) : html("button", { class: "link", onclick: () => goTo(app.path.slice(0, k)) }, name)]).filter(Boolean));
   byId("state").textContent = running ? paused ? "Paused" : "Running…" : app.linked && app.behind ? "The model in the workspace waits until this is put right" : app.problems.length ? `${app.problems.length} problem(s)` : "Ready";
+  byId("status").dataset.state = running ? "running" : app.problems.length || app.linked && app.behind ? "problems" : "ready";
   document.body.classList.toggle("running", running);
   byId("run").disabled = running;
   byId("stop").disabled = byId("pause").disabled = !running;
@@ -98,18 +101,24 @@ function drawProblems() {
   }
 }
 
+const closedCategories = new Set();      // the ones folded away in the library
+
+const findTypes = wanted => [...app.library.values()].filter(t => `${t.name} ${t.summary} ${t.category}`.toLowerCase().includes(wanted));
+const breakable = name => name.replace(/(?<=[a-z])(?=[A-Z])/g, "\u200b");
+
 function drawLibrary() {
   const wanted = byId("search").value.trim().toLowerCase();
-  const types = [...app.library.values()].filter(t => `${t.name} ${t.summary} ${t.category}`.toLowerCase().includes(wanted));
+  const types = findTypes(wanted);
   const categories = [...new Set(types.map(t => t.category))];
-  byId("library-list").replaceChildren(...categories.flatMap(category => [
-    html("h2", {}, category),
+  byId("library-list").replaceChildren(...categories.map(category => html("details", { open: wanted !== "" || !closedCategories.has(category),
+    ontoggle: event => { if (!wanted) closedCategories[event.target.open ? "delete" : "add"](category); } },
+    html("summary", {}, category),
     html("div", { class: "library-grid" }, types.filter(t => t.category === category).map(t => html("button", {
       class: "library-item", draggable: "true", title: `${t.summary}. Drag it in, or click to add it.`,
       ondragstart: event => event.dataTransfer.setData("text/plain", t.name),
       onclick: () => addInMiddle(t.name),
-    }, thumbnail(t), t.name.replace(/(?<=[a-z])(?=[A-Z])/g, "\u200b")))),
-  ]), types.length === 0 ? html("p", {}, "No blocks match.") : "");
+    }, thumbnail(t), breakable(t.name)))),
+  )), types.length === 0 ? html("p", {}, "No blocks match.") : "");
 }
 
 // ---- Running ----
@@ -233,7 +242,23 @@ onOpenBlock(block => {
 const openReference = guard(async block => { await ask("open_file", { file: block.file }); toast(`Opening ${block.file}…`); });
 onOpenReference(openReference);
 
-onOpenEmpty((x, y) => openMenu(x, y, html("div", { class: "menu-title" }, "Diagram"),
+// A box in the menu of the empty canvas that finds a block and puts it where the double-click was.
+function blockFinder(x, y) {
+  const MOST = 7, found = html("div", { class: "found" });
+  const search = html("input", { type: "search", placeholder: "Add a block", "aria-label": "Add a block", spellcheck: "false", autocomplete: "off", oninput: () => list() });
+  const add = type => { closeMenu(); addAt(type.name, x, y); byId("canvas").focus({ preventScroll: true }); };
+  // The names that begin with what is typed come first, then other names, then descriptions.
+  const rank = (type, wanted) => { const at = type.name.toLowerCase().indexOf(wanted); return at === 0 ? 0 : at > 0 ? 1 : 2; };
+  const matches = () => {
+    const wanted = search.value.trim().toLowerCase();
+    return wanted ? findTypes(wanted).sort((a, b) => rank(a, wanted) - rank(b, wanted)).slice(0, MOST) : [];
+  };
+  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: type.summary, onclick: () => add(type) }, thumbnail(type), type.name)),
+    search.value.trim() && matches().length === 0 ? html("div", { class: "menu-title" }, "No blocks match.") : "");
+  return html("form", { onsubmit: event => { event.preventDefault(); if (matches().length) add(matches()[0]); } }, search, found);
+}
+
+onOpenEmpty((x, y) => openMenu(x, y, blockFinder(x, y), html("div", { class: "menu-title" }, "Diagram"),
   menuItem("Auto arrange", autoArrange, { disabled: app.doc.blocks.length < 2, title: "Place the blocks and wires so that few wires cross" }),
   menuItem("Fit in the window", fit, { disabled: app.doc.blocks.length === 0 })));
 
@@ -355,17 +380,31 @@ function guard(action) {
 // ---- Buttons and keys ----
 
 const duplicate = () => { if (copySelection()) paste(); };
+const showRunProblems = problems => { setRunProblems(problems); app.onChange(); };
+const showTestRuns = answer => {
+  setResults(answer.scopes, answer.runs);
+  modelOfRun = essentials();
+  app.onChange();
+};
+
+// The toolbar opens as it was left.
+function showTools(open) {
+  byId("toolbar").hidden = !open;
+  byId("tools").setAttribute("aria-expanded", open);
+  byId("tools").title = `${open ? "Hide" : "Show"} the toolbar with tools for analysis and code`;
+  localStorage.setItem("tools", open ? "open" : "closed");
+}
+showTools(localStorage.getItem("tools") === "open");
+
 const actions = {
   "new": () => { if (mayDiscard()) show(emptyDocument(), null); },
   open: guard(open), save: guard(save), "save-as": guard(saveAs), run: guard(() => run()), continue: guard(() => run(true)), pause: guard(pause), stop: guard(() => call("stop")),
-  analyse: guard(async () => { await finishTyping(); openAnalysis(problems => { setRunProblems(problems); app.onChange(); }); }),
+  analyse: guard(async () => { await finishTyping(); openAnalysis(showRunProblems); }),
   signals: () => openPlots(),
-  "c-code": guard(async () => { await finishTyping(); await openCode(problems => { setRunProblems(problems); app.onChange(); }, answer => {
-    setResults(answer.scopes, answer.runs);
-    modelOfRun = essentials();
-    app.onChange();
-  }); }),
-  undo, redo, flip: flipSelection, group, delete: deleteSelection, fit, "zoom-in": () => zoom(1.25), "zoom-out": () => zoom(0.8),
+  "c-code": guard(async () => { await finishTyping(); await openCode(showRunProblems, showTestRuns); }),
+  sil: guard(async () => { await finishTyping(); await openTest(showRunProblems, showTestRuns); }),
+  tools: () => showTools(byId("toolbar").hidden),
+  undo, redo, arrange: () => autoArrange(), help: openShortcuts, "zoom-level": fullSize, flip: flipSelection, group, delete: deleteSelection, fit, "zoom-in": () => zoom(1.25), "zoom-out": () => zoom(0.8),
 };
 for (const [id, action] of Object.entries(actions)) byId(id).addEventListener("click", () => action());
 
@@ -422,6 +461,8 @@ document.addEventListener("keydown", event => {
     app.selection.clear(); app.wire = null; app.onChange();
   });
   if (event.target.matches("button")) return;       // Space presses the button
+  if (key === "/") return does(() => { if (byId("library").hidden) byId("toggle-library").click(); byId("search").select(); });
+  if (key === "?") return does(openShortcuts);
   if (key === "f") return does(flipSelection);
   if (key === " ") return does(fit);
   const step = { arrowleft: [-10, 0], arrowright: [10, 0], arrowup: [0, -10], arrowdown: [0, 10] }[key];
@@ -434,7 +475,7 @@ for (const button of document.querySelectorAll(".fold")) {
     const panel = byId(button.getAttribute("aria-controls")), open = panel.hidden;
     panel.hidden = !open;
     button.setAttribute("aria-expanded", open);
-    button.title = `${open ? "Hide" : "Show"} the ${button.textContent.toLowerCase()}`;
+    button.title = `${open ? "Hide" : "Show"} the ${button.dataset.panel}`;
     if (event.detail) byId("canvas").focus();     // after a click, Space fits the model rather than press this again
   });
 }

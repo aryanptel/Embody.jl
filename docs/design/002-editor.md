@@ -40,6 +40,16 @@ grid. The library is loaded only when it is first needed.
 - Block sizes and flips do not change, and neither do the insides of subsystems.
 - `editor/elk.bundled.js` is the published file of elkjs 0.12.2. Replace it as a whole, and do not edit it.
 
+## Putting a block into a wire
+
+A block dropped on a wire is put into it, using its first input and first output. The wire nearest to the middle of the block counts,
+with all its branches that run there.
+
+- The dragged block does not push the wire away, as other blocks do. Otherwise it could never be reached.
+- The block moves up or down onto a wire that goes across, and is flipped if the signal goes to the left.
+- The part before the block keeps the name and the linear analysis point of the signal, because both belong to the output.
+- A block with a `size` setting takes on the size of the signal. If the ports do not fit, the wire stays whole.
+
 ## Look
 
 Diagrams follow the conventions of the Simulink editor, so people who know it can read and draw them at once: a triangle for

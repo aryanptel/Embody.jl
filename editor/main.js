@@ -2,7 +2,7 @@ import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
   fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
-import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, zoom } from "./canvas.js";
+import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, showValues, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
 import { openCode, openTest } from "./code.js";
@@ -65,7 +65,9 @@ app.onChange = () => {
   byId("real-time").disabled = running;
   keepScopes(new Set([...allBlocks()].filter(({ block }) => block.type === "Scope").map(({ name }) => name)));
   document.title = `${isDirty() ? "● " : ""}${app.root.name} – Embody`;
-  if (modelOfRun !== null) setStale(essentials() !== modelOfRun);
+  const isStale = modelOfRun !== null && essentials() !== modelOfRun;
+  if (modelOfRun !== null) setStale(isStale);
+  document.body.classList.toggle("stale", isStale && !running);     // the numbers on Display blocks
 };
 
 // Show another diagram of the model.
@@ -139,14 +141,15 @@ async function run(goOn = false) {
     const answer = await request;
     if (answer.problems) {
       setRunProblems(answer.problems);
-      if (shownLive) setResults([]);
+      if (shownLive) { setResults([]); showValues({}); }
     }
     else {
       setRunProblems([]);
       const first = modelOfRun === null;
       setResults(answer.scopes, answer.runs);
+      showValues(answer.displays);
       if (first && !anyOpen() && answer.scopes.length) openScope(answer.scopes[0].name);
-      if (answer.scopes.length === 0) toast("The model ran. Use Plot signals to see any signal, or add a Scope.");
+      if (answer.scopes.length === 0 && Object.keys(answer.displays).length === 0) toast("The model ran. Use Plot signals to see any signal, or add a Scope.");
       if (answer.not_set.length) toast(`Not stored in the workspace: ${answer.not_set.join(", ")}. The name is already something else there.`, 8);
       modelOfRun = model;
       canContinue = true;
@@ -180,6 +183,7 @@ async function watchRun() {
       liveKeys = new Set(answer.keys);
       toast(`This window sends these keys to the model: ${answer.keys.join(", ")}`, 6);
     }
+    if (answer.displays) showValues(answer.displays);
     if (answer.runs) {
       number = answer.runs.at(-1).number;
       const first = modelOfRun === null && !shownLive;
@@ -293,6 +297,7 @@ function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked =
   modelOfRun = null;
   canContinue = false;
   setResults([]);
+  app.displays = {};
   keepScopes(new Set());
   const lost = replaceDocument(doc);
   fit();

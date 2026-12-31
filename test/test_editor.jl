@@ -173,6 +173,16 @@ try
         @test all(problem -> problem["level"] == "incomplete", result["problems"])
     end
 
+    @testset "displays" begin
+        inner = Dict("name" => "s", "type" => "Subsystem",
+            "blocks" => [block("c", "Constant"; value = [[1, 2], [3, 4]]), block("d", "Display"; size = [2, 2])],
+            "connections" => [wire("c.out", "d.in")])
+        _, result = call(session, "simulate",
+            doc([inner, block("r", "Constant"; value = 0.5), block("z", "Formula"; expression = "u / 0"), block("e", "Display")],
+                [wire("r.out", "z.u"), wire("z.out", "e.in")]))
+        @test result["displays"] == Dict("s/d" => [1, 3, 2, 4], "e" => ["inf"])       # column by column
+    end
+
     @testset "simulate" begin
         _, result = call(session, "simulate", ramp(simulation = Dict("stop" => 3)))
         s = only(result["scopes"])

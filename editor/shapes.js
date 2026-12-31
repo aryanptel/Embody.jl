@@ -2,7 +2,7 @@
 // engineering. A type not mentioned here is shown as a box with its name, so new
 // blocks work without any change to this file.
 import { svg } from "./dom.js";
-import { app, controlPort, place, portsOf, settingValue, typeOf } from "./model.js";
+import { app, controlPort, fullName, place, portsOf, settingValue, typeOf } from "./model.js";
 import { formatValue } from "./values.js";
 
 export const GRID = 10;
@@ -70,6 +70,53 @@ const portNumber = block => Math.max(1, app.doc.blocks.filter(b => b.type === bl
 const LABEL = 5.6;       // width of a character in a port's name
 const labelWidth = ports => Math.max(0, ...ports.map(p => p.name.length)) * LABEL;
 
+// ---- Numbers on a Display block ----
+
+const MOST_ROWS = 10, MOST_COLUMNS = 6;      // of a larger signal, only these are shown
+const FRAME = 5;         // between the edge of the block and its screen, as on a multimeter
+const unitOf = block => cut(value(block, "unit").trim(), 12);
+const digitsOf = block => Math.min(15, Math.max(1, Math.round(Number(value(block, "digits"))) || 5));
+
+function numberText(x, digits) {
+  if (typeof x !== "number") return { inf: "∞", "-inf": "−∞" }[x] ?? "NaN";      // JSON has no such numbers
+  const size = Math.abs(x);
+  const text = Number.isInteger(x) && size < 10 ** digits ? String(size) : size < 1e-4 ? size.toExponential(digits - 1) : size.toPrecision(digits);
+  return (x < 0 ? "−" : "") + text.replace("e+", "e").replace("e-", "e−");
+}
+
+// The number with this index in the signal. The picture in the library has an example.
+export function displayText(block, index) {
+  if (!block.name) return "1.25";
+  const x = app.displays[fullName(block.name)]?.[index];
+  return x === undefined ? "–" : numberText(x, digitsOf(block));
+}
+
+// Wide enough for any number, so that the block keeps its size while the numbers change.
+function displayForm(block, { inputs }) {
+  const [rows = 1, columns = 1] = inputs[0]?.size ?? [], column = block.name ? (digitsOf(block) + 7) * 6.6 : 40;
+  const table = { rows, columns, shownRows: Math.min(rows, MOST_ROWS), shownColumns: Math.min(columns, MOST_COLUMNS), column };
+  const more = { below: rows > MOST_ROWS, beside: columns > MOST_COLUMNS, unit: unitOf(block) };
+  more.unitWidth = more.unit && more.unit.length * 7 + 6;
+  return { outline: "box", texts: [], table: { ...table, ...more },
+    w: Math.ceil((table.shownColumns * column + (more.beside ? 20 : 0) + Number(more.unitWidth) + 2 * FRAME + 10) / 20) * 20,
+    h: Math.max(40, Math.ceil(((table.shownRows + (more.below ? 1 : 0)) * 16 + 2 * FRAME + 6) / 20) * 20) };
+}
+
+// The screen with the numbers, which stand below each other and end at the right side of their columns.
+function displayTable(block, { w, h, table: { rows, shownRows, shownColumns, column, below, beside, unit, unitWidth } }) {
+  const left = (w - shownColumns * column - (beside ? 20 : 0) - unitWidth) / 2, top = h / 2 - (shownRows + (below ? 1 : 0) - 1) * 8;
+  const parts = [svg("rect", { class: "display", x: FRAME, y: FRAME, width: w - 2 * FRAME, height: h - 2 * FRAME, rx: 3 })];
+  for (let k = 0; k < shownColumns; k++) for (let i = 0; i < shownRows; i++) {
+    const index = k * rows + i;
+    parts.push(svg("text", { class: "number", "data-block": block.name, "data-index": index, x: left + (k + 1) * column - 2, y: top + i * 16 }, displayText(block, index)));
+  }
+  if (below) parts.push(svg("text", { x: w / 2, y: top + shownRows * 16 }, "⋮"));
+  const end = left + shownColumns * column;
+  if (beside) parts.push(svg("text", { x: end + 10, y: h / 2 }, "…"));
+  if (unit) parts.push(svg("text", { class: "unit", x: end + (beside ? 20 : 0) + 4, y: h / 2 }, unit));
+  return parts;
+}
+
 // The outline, size and text of a block, at the smallest size that shows it well.
 // `room` is how many more characters of a long text fit in a block made wider.
 function form(block, { inputs, outputs }, room = 0) {
@@ -115,6 +162,7 @@ function form(block, { inputs, outputs }, room = 0) {
     case "Compare": return box([SHOWN_OPERATOR[value(block, "operator")] ?? value(block, "operator")]);
     case "Logic": return box([value(block, "operator").toUpperCase()]);
     case "Selector": return box([shorten(`u[${value(block, "indices").replace(/^\[|\]$/g, "")}]`, 20)]);
+    case "Display": return displayForm(block, { inputs });
     case "ToWorkspace": return box([shorten(value(block, "variable"), 20)]);
     case "Switch": return { ...box(), h: 60 };
     case "Derivative": return { ...box(), fraction: ["du", "dt"] };
@@ -171,6 +219,9 @@ export function setSize(block, width, height) {
   if (size.h > smallest.h) at.height = size.h;
   return size;
 }
+
+// The size of a new block of this type.
+export const sizeOfNew = type => { const { w, h } = form({ name: "", type: type.name }, type.ports); return { w, h }; };
 
 // Port positions relative to the block, and the direction (dx, dy) they face.
 function portSpots({ outline, w, h, control, taller = 0 }, count, output, flipped) {
@@ -236,6 +287,7 @@ function symbol(block, shape, inputSpots, flipped) {
   }
   rows.forEach((row, k) => parts.push(svg("text", { x: cx, y: cy + (k - (rows.length - 1) / 2) * 16 }, row)));
   if (texts[0]) parts.push(svg("text", { x: cx, y: cy, class: "Σ×=≠<≤>≥".includes(texts[0]) ? "symbol" : null }, texts[0]));
+  if (shape.table) parts.push(...displayTable(block, shape));
   if (shape.control) parts.push(svg("path", { class: "line", transform: `translate(${w / 2} 9)`, d: CONTROLS[block.runs] ?? "" }));
   // Folded corners show that the contents are in another file.
   if (block.type === "ModelReference") parts.push(svg("path", { class: "line", d: `M0 6L6 0M${w - 6} ${h}L${w} ${h - 6}` }));

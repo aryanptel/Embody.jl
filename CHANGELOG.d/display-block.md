@@ -1,0 +1,1 @@
+- New block `Display`: shows the value of a signal as a number in the diagram, also while the model runs in real time

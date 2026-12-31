@@ -1,7 +1,7 @@
 // The diagram: drawing it, and everything done to it with the mouse.
 import { byId, svg, toast } from "./dom.js";
-import { addBlock, app, commit, connect, connectToScope, findBlock, place, portsOf, problemsHere, setBends, shiftBends, signalName, snapshot, split, wiresWithin, wireTo } from "./model.js";
-import { allPorts, boxOf, drawBlock, GRID, portPosition, setSize } from "./shapes.js";
+import { addBlock, app, commit, connect, connectToDisplay, connectToScope, controlPort, findBlock, place, portsOf, problemsHere, putBetween, setBends, shiftBends, signalName, snapshot, split, typeOf, wiresWithin, wireTo } from "./model.js";
+import { allPorts, boxOf, displayText, drawBlock, GRID, portPosition, setSize, sizeOfNew } from "./shapes.js";
 import { openNameBox, openPointMenu, pointMark, pointOn } from "./points.js";
 import { branchPoints, goesAcross, movePiece, pathThrough, routeAll, segments } from "./routing.js";
 
@@ -10,6 +10,7 @@ const view = { x: 0, y: 0, scale: 1 };
 let wires = [];          // { to, from, points } as last drawn
 let gesture = null;      // what the mouse is doing
 let lastClick = {};
+let aim = null;          // the wire that a block being dragged would be put into: see `aimAt`
 let openBlock = () => {}, openEmpty = () => {};
 export const onOpenBlock = handler => { openBlock = handler; };
 export const onOpenEmpty = handler => { openEmpty = handler; };      // a double-click beside the blocks and wires
@@ -23,7 +24,8 @@ const toModel = event => {
 // ---- Drawing ----
 
 function routeWires() {
-  const boxes = app.doc.blocks.map(boxOf), bySource = new Map();
+  // A block that can be put into a wire must not push that wire away.
+  const boxes = app.doc.blocks.filter(b => !(gesture?.moved && b.name === gesture.free)).map(boxOf), bySource = new Map();
   wires = app.doc.connections.flatMap(({ from, to, bends }, index) => {
     const [source, output] = split(from), [target, input] = split(to);
     const a = findBlock(source), b = findBlock(target);
@@ -44,7 +46,7 @@ function drawWire({ from, to, points, size, index }, first, wrongWires) {
   const angle = Math.atan2(end.y - before.y, end.x - before.x) * 180 / Math.PI;
   const d = "M" + points.map(p => `${p.x} ${p.y}`).join("L");
   return [
-    app.wire === to && svg("path", { class: "wire-halo", d }),
+    (app.wire === to || aim?.fits && aim.tos.includes(to)) && svg("path", { class: "wire-halo", d }),
     svg("path", { class: "wire" + (size.length ? " vector" : "") + wrong, d }),
     svg("path", { class: "arrow" + wrong, d: "M0 0L-8 -3.5V3.5Z", transform: `translate(${end.x} ${end.y}) rotate(${angle})` }),
     size.length > 0 && first && svg("text", { class: "wire-size", x: points[0].x + (points[1].x > points[0].x ? 6 : -22), y: points[0].y - 6 }, size.join("×")),
@@ -85,6 +87,15 @@ export function draw() {
       ]),
       app.doc.blocks.map(b => drawBlock(b, wrong.has(b.name), connected)),
       overlay));
+}
+
+// New numbers for the Display blocks, several times a second during a run, so without drawing all the rest again.
+export function showValues(displays) {
+  app.displays = displays;
+  for (const node of canvas.querySelectorAll("text.number")) {
+    const block = findBlock(node.dataset.block);
+    if (block) node.textContent = displayText(block, Number(node.dataset.index));
+  }
 }
 
 const area = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
@@ -173,6 +184,47 @@ function findTarget(port, point) {
   return wire ? { path: wire.from, output: true, ...point } : null;
 }
 
+// ---- Putting a block into a wire ----
+
+// Whether a block has an input and an output for that, and no wires yet.
+const isFree = (block, ports) => ports.inputs.length > (controlPort(block) !== null ? 1 : 0) && ports.outputs.length > 0
+  && !app.doc.connections.some(c => split(c.from)[0] === block.name || split(c.to)[0] === block.name);
+
+// The wire under a block at this place: the one nearest to its middle. `tos` are the inputs that it and its
+// branches lead to there, and `fits` tells whether the ports of the block have the size of the signal.
+function aimAt(block, ports, box) {
+  const x = box.x + box.w / 2, y = box.y + box.h / 2, margin = 5;
+  let best = null;
+  for (const wire of wires) for (const [a, b] of segments(wire.points)) {
+    const spot = { x: Math.min(Math.max(x, Math.min(a.x, b.x)), Math.max(a.x, b.x)), y: Math.min(Math.max(y, Math.min(a.y, b.y)), Math.max(a.y, b.y)) };
+    const dx = Math.abs(spot.x - x), dy = Math.abs(spot.y - y);
+    if (dx < box.w / 2 - margin && dy < box.h / 2 - margin && !(best?.away <= dx + dy)) best = { away: dx + dy, spot, wire, a, b };
+  }
+  if (!best) return null;
+  const { spot, wire: { from, size }, a, b } = best;
+  const touches = ([p, q]) => spot.x >= Math.min(p.x, q.x) && spot.x <= Math.max(p.x, q.x) && spot.y >= Math.min(p.y, q.y) && spot.y <= Math.max(p.y, q.y);
+  const tos = wires.filter(w => w.from === from && segments(w.points).some(touches)).map(w => w.to);
+  const [input, output] = [ports.inputs[0], ports.outputs[0]];
+  const fits = [input, output].every(p => String(p.size) === String(size));
+  // Many blocks have a setting for the size of their signals.
+  const takesSize = !fits && size.length > 0 && !block.size && typeOf(block).settings.some(s => s.name === "size");
+  return { from, tos, fits: fits || takesSize, size: takesSize ? size : null, input: input.name, output: output.name,
+    y: a.y === b.y ? a.y : null, back: a.y === b.y && b.x < a.x };
+}
+
+// Do that. The block then lies on the wire, and faces the way the signal goes.
+function putInto(doc, name, { from, tos, size, input, output, y, back }) {
+  const block = findBlock(name), at = place(name);
+  if (size) block.size = size;
+  if (y !== null) {
+    if (back) at.flipped = true; else delete at.flipped;
+    at.y = snap(at.y + y - portPosition(block, input, false).y);
+  }
+  putBetween(doc, from, tos, name, { input, output });
+}
+
+const sayMisfit = () => toast(`The block was not put into the wire from ${aim.from}, because its ports have another size than the signal.`, 6);
+
 // ---- Mouse ----
 
 canvas.addEventListener("pointerdown", event => {
@@ -197,6 +249,8 @@ canvas.addEventListener("pointerdown", event => {
     app.wire = null;
     gesture = { kind: "move", corner: adds ? null : corner, start: point, before: snapshot(), wires: wiresWithin(app.selection),
       blocks: [...app.selection].map(name => ({ name, ...place(name) })), clicked: block.name };
+    const [only] = app.selection;
+    if (!corner && app.selection.size === 1 && isFree(findBlock(only), portsOf(findBlock(only)))) gesture.free = only;
     app.onChange();
   } else if (wire) {
     app.selection.clear();
@@ -242,6 +296,11 @@ canvas.addEventListener("pointermove", event => {
     for (const b of gesture.blocks) Object.assign(place(b.name), { x: b.x + dx, y: b.y + dy });
     for (const { to, bends } of gesture.wires) setBends(to, shiftBends(bends, dx, dy));
     gesture.moved ||= dx !== 0 || dy !== 0;
+    if (gesture.free && gesture.moved) {
+      routeWires();
+      const block = findBlock(gesture.free);
+      aim = aimAt(block, portsOf(block), boxOf(block));
+    }
   } else if (gesture.kind === "bend") {
     const { line, at, start, pieces } = gesture;
     // A click with a little movement only selects the wire.
@@ -284,6 +343,8 @@ canvas.addEventListener("pointerup", event => {
     if (done.moved) { lastClick = {}; commit(done.before); }
     return;
   } else if (done.kind === "move" && done.moved) {
+    if (aim?.fits) putInto(app.doc, done.free, aim); else if (aim) sayMisfit();
+    aim = null;
     commit(done.before);
   } else if (done.kind === "move" && !(event.shiftKey || event.ctrlKey || event.metaKey)) {
     app.selection = new Set([done.clicked]);
@@ -303,6 +364,7 @@ canvas.addEventListener("pointerup", event => {
       const [from, to] = done.port.output ? [done.port.path, target.path] : [target.path, done.port.path];
       const [name, input] = split(to), taken = app.doc.connections.some(c => c.to === to);
       if (findBlock(name).type === "Scope" && !taken) connectToScope(from, findBlock(name), input);
+      else if (findBlock(name).type === "Display" && !taken) connectToDisplay(from, findBlock(name));
       else if (connect(from, to)) toast(`${to} had another wire, which this one replaces.`);
     } else if (!dragged) {
       app.selection = new Set([split(done.port.path)[0]]);
@@ -322,7 +384,7 @@ export function cancelGesture() {
     for (const { to, bends } of gesture.wires) setBends(to, bends);
   }
   if (gesture?.kind === "bend") for (const { to, bends } of gesture.pieces) setBends(to, bends);
-  gesture = null;
+  gesture = aim = null;
   draw();
   return was;
 }
@@ -383,12 +445,39 @@ export function addAt(type, clientX, clientY) {
   addBlock(type, snap(point.x - 20), snap(point.y - 20));
 }
 
-canvas.addEventListener("dragover", event => event.preventDefault());
+// The browser does not tell what is being dragged until it is dropped.
+let draggedType = null;
+document.addEventListener("dragstart", event => {
+  draggedType = app.library.get(event.dataTransfer.getData("text/plain")) ?? null;
+  // What is drawn is replaced when a wire lights up. A drop on something that is gone would be lost, so it
+  // must always land on the canvas itself.
+  canvas.classList.toggle("dropping", draggedType !== null);
+});
+document.addEventListener("dragend", () => { draggedType = null; canvas.classList.remove("dropping"); setAim(null); });
+
+// The wire that a new block dropped here would be put into.
+function aimNew(type, event) {
+  const block = { name: "", type: type.name }, point = toModel(event);
+  return isFree(block, type.ports) ? aimAt(block, type.ports, { x: snap(point.x - 20), y: snap(point.y - 20), ...sizeOfNew(type) }) : null;
+}
+function setAim(next) {
+  const before = String(aim?.tos);
+  aim = next;
+  if (String(aim?.tos) !== before) draw();
+}
+
+canvas.addEventListener("dragover", event => { event.preventDefault(); if (draggedType) setAim(aimNew(draggedType, event)); });
+canvas.addEventListener("dragleave", () => setAim(null));
 canvas.addEventListener("drop", event => {
   event.preventDefault();
   const type = event.dataTransfer.getData("text/plain");
   if (!app.library.has(type)) return;
-  addAt(type, event.clientX, event.clientY);
+  const point = toModel(event);
+  aim = aimNew(app.library.get(type), event);
+  const target = aim?.fits ? aim : null;
+  if (aim && !target) sayMisfit();
+  aim = null;
+  addBlock(type, snap(point.x - 20), snap(point.y - 20), target && ((doc, name) => putInto(doc, name, target)));
   canvas.focus({ preventScroll: true });
 });
 

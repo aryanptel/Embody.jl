@@ -21,6 +21,7 @@ fills the screen when it opens. Press F11 to hide the taskbar and the title bar 
 | Add a block | Drag it from the library, or click it there. Or double-click an empty place, type a part of its name and press Enter |
 | Search the library | / |
 | Connect | Drag from port to port. An output can feed many inputs, but an input has one source |
+| Put a block into a wire | Drop it on the wire, from the library or from another place in the diagram. The wire lights up first. This works for a block with an input and an output, no wires yet, and ports of the size of the signal |
 | Move a wire | Drag a part of it sideways. It stays there, and stretches when a block moves. To undo this later, click the wire and press **Route automatically** in the panel |
 | Change the size of a block | Select it and drag one of its corners. Ports spread along a taller block, and a wider block shows more of a long value. **Automatic size** in the panel undoes this later |
 | Arrange a diagram | Press **Auto arrange** below the diagram. It places the blocks and wires of the diagram shown so that few wires cross, and one undo takes it back. The insides of subsystems stay as they are |
@@ -28,6 +29,7 @@ fills the screen when it opens. Press F11 to hide the taskbar and the title bar 
 | Change settings | Click a block, type in the panel on the right and press Enter. Or double-click the block |
 | Hide a side panel | Press the button at that end of the bar above the diagram, and again to bring it back |
 | See signals | Connect them to a `Scope`, run, and double-click the scope. Or press **Plot signals** to choose any signal |
+| See the value of a signal as a number | Connect it to a `Display` and run |
 | Add a signal to a scope | Drag a wire onto the scope. It gets another input if all are taken |
 | Select several blocks | Shift+click, or drag around them |
 | Move the view, zoom | Right-drag, mouse wheel |
@@ -80,17 +82,19 @@ copy it to another name if you want to compare two runs in Julia.
 
 ## Scopes and plots
 
-There are two ways to look at signals:
+There are three ways to look at signals:
 
 - A **`Scope`** block belongs to the diagram and shows the signals connected to it. Drag each wire onto the scope: it adds an input when
   all are taken, and takes on the size of the signal. In its settings, **Plots** puts the signals in one plot or each in its own,
   and **Labels** names them, as in `target, speed`.
+- A **`Display`** block shows the present value as a number, on the block itself, and after a run the last one. It takes on the size of the
+  signal when you drag a wire onto it. In its settings, **Unit** adds a text such as `Hz` beside the number. The number is grey once the model has changed since the run.
 - **Plot signals** above the diagram lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
   this.
 
 ![The window of Plot signals, with the speed of a motor, its target, and a table of measurements](../images/plotSignals.jpg)
 
-Both windows have the same tools:
+The windows of scopes and of **Plot signals** have the same tools:
 
 | To | Do |
 |---|---|

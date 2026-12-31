@@ -128,6 +128,10 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .block .line { fill: none; stroke: #000; stroke-width: 1.2; }
 .block .label { font-size: 10px; }
 .block .screen { fill: #f1f1f1; }
+.block .number { text-anchor: end; font-variant-numeric: tabular-nums; }
+.block .unit { text-anchor: start; }
+.block .display { fill: #e3ebdc; stroke: #59634f; stroke-width: 1; }
+.stale .block .number { fill: #7d8577; }
 .block .axes { fill: none; stroke: #8c8c8c; stroke-width: .8; }
 .block .port { fill: none; stroke: #000; stroke-width: 1; }
 .block .halo { fill: none; stroke: none; }
@@ -137,6 +141,7 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .block.wrong .name { fill: var(--error); }
 .wire { fill: none; stroke: #000; stroke-width: 1; }
 .wire.vector { stroke-width: 2.2; }
+#canvas.dropping * { pointer-events: none; }
 .wire-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-opacity: .75; }
 .wire.wrong { stroke: var(--error); stroke-width: 1.6; stroke-dasharray: 6 4; }
 .arrow, .branch { fill: #000; }

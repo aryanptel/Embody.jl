@@ -47,7 +47,7 @@ export ZeroOrderHold, UnitDelay, DiscreteIntegrator, DiscreteTransferFunction,
 export PID, Saturation, RateLimiter, DeadZone, Quantiser, Relay, Backlash, Switch, Compare,
        Logic, Lookup1D, Lookup2D
 export Mux, Demux, Selector, BusCreator, BusSelector, Goto, From, Subsystem, ModelReference,
-       Inport, Outport, Scope, ToWorkspace
+       Inport, Outport, Scope, Display, ToWorkspace
 
 include("interface.jl")
 include("display.jl")

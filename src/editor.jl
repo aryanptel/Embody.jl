@@ -31,7 +31,7 @@ mutable struct EditorSession
     runs::Vector{Run}                  # the latest ones, oldest first
     plots::Any                         # what to show instead of a model, for `plot_signals`
     live::Union{Nothing, LiveRun}      # the run that is going on
-    liveModel::Any                    # its scopes and the keys it listens to
+    liveModel::Any                    # its scopes and displays, and the keys it listens to
     finished::Union{Nothing, SimulationResult}    # the last run of the model, to go on from
 end
 function EditorSession(
@@ -697,8 +697,8 @@ function run_document(session::EditorSession, doc, place = Place(); go_on = fals
         stop > reached || (stop += reached)
     end
     flat, _ = flatten(model)
-    scopes = describe_scopes(model)
-    session.liveModel = (; scopes,
+    scopes, displays = describe_scopes(model), display_names(model)
+    session.liveModel = (; scopes, displays,
         run = Ref(0),
         keys = unique(lowercase(key)
         for block in flat.blocks if block isa Keyboard
@@ -733,7 +733,7 @@ function run_document(session::EditorSession, doc, place = Place(); go_on = fals
     notSet = [name
               for (name, value) in variables
               if !set_variable(session.workspace, name, value)]
-    return (; scopes, not_set = notSet, runs = describe_runs(session),
+    return (; scopes, displays = last_values(result, displays), not_set = notSet, runs = describe_runs(session),
         stopped = (@atomic live.stopping),
         time = last(result.time), behind = live.behind_s)
 end
@@ -778,6 +778,7 @@ function watch_run(session::EditorSession, body)
     get(body, "plots", false) === true || return answer
     result = recent_result(live, LIVE_WINDOW_s)
     result === nothing && return answer
+    answer = (; answer..., displays = last_values(result, session.liveModel.displays))
     number = session.liveModel.run
     if !isempty(session.runs) && last(session.runs).number == number[]
         session.runs[end] = Run(number[], last(session.runs).name, result)

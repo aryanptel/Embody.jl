@@ -172,6 +172,9 @@ export function setSize(block, width, height) {
   return size;
 }
 
+// The size of a new block of this type.
+export const sizeOfNew = type => { const { w, h } = form({ name: "", type: type.name }, type.ports); return { w, h }; };
+
 // Port positions relative to the block, and the direction (dx, dy) they face.
 function portSpots({ outline, w, h, control, taller = 0 }, count, output, flipped) {
   if (control && !output) return [...portSpots({ outline, w, h, taller }, count - 1, output, flipped), { x: w / 2, y: 0, dx: 0, dy: -1 }];

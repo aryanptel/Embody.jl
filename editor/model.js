@@ -284,7 +284,8 @@ function firstTag(type) {
   }
 }
 
-export function addBlock(type, x, y) {
+// `also(doc, name)` can change more in the same step.
+export function addBlock(type, x, y, also) {
   const name = freeName({ Inport: "in1", Outport: "out1" }[type] ?? type.replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase());
   app.selection = new Set([name]);
   app.wire = null;
@@ -295,6 +296,7 @@ export function addBlock(type, x, y) {
       connections: [{ from: "in1.out", to: "out1.in" }],
       layout: { in1: { x: 60, y: 100 }, out1: { x: 260, y: 100 } } });
     doc.layout[name] = { x, y };
+    also?.(doc, name);
   });
   return name;
 }
@@ -340,6 +342,14 @@ export function connect(from, to) {
     doc.connections.push(wireOf(from, to, signalName(from, doc)));
   });
   return replaced;
+}
+
+// Put a block between an output and the inputs `tos` that it feeds. The part before the block keeps the name
+// of the signal. This is part of a larger change, so it is no step of its own for undo.
+export function putBetween(doc, from, tos, name, { input, output }) {
+  const signal = signalName(from, doc);
+  doc.connections = [...doc.connections.map(c => c.from === from && tos.includes(c.to) ? wireOf(`${name}.${output}`, c.to) : c),
+    wireOf(from, `${name}.${input}`, signal)];
 }
 
 // The choices for trimming and linearising name signals and blocks in full, so they must

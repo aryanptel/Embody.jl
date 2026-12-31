@@ -137,6 +137,7 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .block.wrong .name { fill: var(--error); }
 .wire { fill: none; stroke: #000; stroke-width: 1; }
 .wire.vector { stroke-width: 2.2; }
+#canvas.dropping * { pointer-events: none; }
 .wire-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-opacity: .75; }
 .wire.wrong { stroke: var(--error); stroke-width: 1.6; stroke-dasharray: 6 4; }
 .arrow, .branch { fill: #000; }

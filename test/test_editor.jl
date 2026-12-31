@@ -161,10 +161,26 @@ try
             "check",
             doc([block("a", "Gain"), block("b", "Gain")], [
                 wire("a.out", "b.in"), wire("b.out", "a.in")]))
-        @test only(result["problems"])["blocks"] == ["a", "b"]
+        @test isempty(result["problems"])           # a run can solve this loop
+        note = only(result["notes"])
+        @test note["blocks"] == ["a", "b"] && occursin("algebraic loop: `a` → `b` → `a`", note["message"])
+        _, result = call(session, "simulate",
+            doc([block("a", "Gain"; k = 2), block("b", "Gain"), block("s", "Scope")], [
+                wire("a.out", "b.in"), wire("b.out", "a.in"), wire("a.out", "s.in")]))
+        @test !haskey(result, "problems") && !haskey(result, "error")
 
         _, result = call(session, "check", doc([block("s", "Saturation"; lower = "-inf", upper = "inf")]))
         @test all(problem -> problem["level"] == "incomplete", result["problems"])
+    end
+
+    @testset "displays" begin
+        inner = Dict("name" => "s", "type" => "Subsystem",
+            "blocks" => [block("c", "Constant"; value = [[1, 2], [3, 4]]), block("d", "Display"; size = [2, 2])],
+            "connections" => [wire("c.out", "d.in")])
+        _, result = call(session, "simulate",
+            doc([inner, block("r", "Constant"; value = 0.5), block("z", "Formula"; expression = "u / 0"), block("e", "Display")],
+                [wire("r.out", "z.u"), wire("z.out", "e.in")]))
+        @test result["displays"] == Dict("s/d" => [1, 3, 2, 4], "e" => ["inf"])       # column by column
     end
 
     @testset "simulate" begin
@@ -313,8 +329,7 @@ try
               ["s/k"]
         _, result = call(session, "check", whole(3, [
             wire("s.y", "s.u"), wire("s.y", "view.in")]))
-        @test only(filter(problem -> problem["level"] == "error", result["problems"]))["blocks"] ==
-              ["s/k"]
+        @test isempty(result["problems"]) && only(result["notes"])["blocks"] == ["s/k"]
         _, result = call(session, "check",
             doc([block("u", "Inport"), block("y", "Outport")], [wire("u.out", "y.in")]))
         @test isempty(result["problems"])

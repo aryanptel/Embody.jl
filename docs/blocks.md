@@ -526,6 +526,18 @@ Inputs: `in`. Outputs: none.
 | Plots (`layout`) | `overlay` | All in one plot, or each in its own. One of `overlay`, `separate` |
 | Labels (`labels`) | blank | Such as target, speed. Blank for the names of the signals connected |
 
+### Display
+
+Shows the value of a signal while the model runs.
+
+Inputs: `in`. Outputs: none.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
+| Digits (`digits`) | `5` | Significant digits to show, from 1 to 15 |
+| Unit (`unit`) | blank | Shown beside the number, such as Hz |
+
 ### ToWorkspace
 
 Stores a signal in a Julia variable after a run.

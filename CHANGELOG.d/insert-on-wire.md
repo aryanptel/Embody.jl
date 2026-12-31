@@ -1,0 +1,1 @@
+- In the editor, a block dropped on a wire is put into it

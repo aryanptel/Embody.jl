@@ -174,6 +174,30 @@ finally
     close(session)
 end
 
+# Drop blocks on wires.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "insert.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
+# Display blocks, while the model runs in real time.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "display.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
+# The note about an algebraic loop.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "notes.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # Arrange diagrams of the examples.
 session = Embody.start_editor()
 try

@@ -31,7 +31,7 @@ mutable struct EditorSession
     runs::Vector{Run}                  # the latest ones, oldest first
     plots::Any                         # what to show instead of a model, for `plot_signals`
     live::Union{Nothing, LiveRun}      # the run that is going on
-    liveModel::Any                    # its scopes and the keys it listens to
+    liveModel::Any                    # its scopes and displays, and the keys it listens to
     finished::Union{Nothing, SimulationResult}    # the last run of the model, to go on from
 end
 function EditorSession(
@@ -527,6 +527,8 @@ function check_document(doc, workspace = nothing, place = Place())
     model, problems = build_model(doc; workspace, place)
     found = Any[page_problem(problem) for problem in problems]
 
+    notes = Any[]       # worth knowing, but nothing that stops a run
+
     # Inputs whose connection was rejected above are not reported a second time.
     tried = wired_inputs(doc)
     blocks = Dict{String, Any}()
@@ -555,17 +557,25 @@ function check_document(doc, workspace = nothing, place = Place())
                 (; level = "error", message = shown == name ? reason : "`$name`: $reason",
                     connection = nothing, at = "", blocks = [shown]))
         end
-        _, loop = find_order(flat)
+        _, loops = find_order(flat)
+        loop = unsolvable_loop(flat, loops)
         isempty(loop) || push!(found,
-            (; level = "error", message = describe_loop(flat, loop),
+            (; level = "error", message = describe_unsolvable(flat, loop),
                 connection = nothing, at = "",
                 blocks = unique(shown_name(model, name) for name in flat.names[loop])))
+        for loop in loops
+            isempty(unsolvable_loop(flat, [loop])) || continue
+            push!(notes,
+                (; message = describe_loop(flat, loop_path(flat, loop)) * ". A run solves it, which takes " *
+                             "more time. If you did not intend it, put a block with memory in the loop",
+                    blocks = unique(shown_name(model, name) for name in flat.names[loop.blocks])))
+        end
     catch err         # a loop with no block in it
         err isa ArgumentError || rethrow()
         push!(found, (; level = "error", message = err.msg,
             connection = nothing, at = "", blocks = String[]))
     end
-    return (; blocks, problems = found)
+    return (; blocks, problems = found, notes)
 end
 
 function wired_inputs(doc, prefix = "", found = Set{String}())
@@ -687,8 +697,8 @@ function run_document(session::EditorSession, doc, place = Place(); go_on = fals
         stop > reached || (stop += reached)
     end
     flat, _ = flatten(model)
-    scopes = describe_scopes(model)
-    session.liveModel = (; scopes,
+    scopes, displays = describe_scopes(model), display_names(model)
+    session.liveModel = (; scopes, displays,
         run = Ref(0),
         keys = unique(lowercase(key)
         for block in flat.blocks if block isa Keyboard
@@ -723,7 +733,7 @@ function run_document(session::EditorSession, doc, place = Place(); go_on = fals
     notSet = [name
               for (name, value) in variables
               if !set_variable(session.workspace, name, value)]
-    return (; scopes, not_set = notSet, runs = describe_runs(session),
+    return (; scopes, displays = last_values(result, displays), not_set = notSet, runs = describe_runs(session),
         stopped = (@atomic live.stopping),
         time = last(result.time), behind = live.behind_s)
 end
@@ -768,6 +778,7 @@ function watch_run(session::EditorSession, body)
     get(body, "plots", false) === true || return answer
     result = recent_result(live, LIVE_WINDOW_s)
     result === nothing && return answer
+    answer = (; answer..., displays = last_values(result, session.liveModel.displays))
     number = session.liveModel.run
     if !isempty(session.runs) && last(session.runs).number == number[]
         session.runs[end] = Run(number[], last(session.runs).name, result)

@@ -8,6 +8,8 @@ export const app = {
   library: new Map(),       // type name => its description
   ports: {},                // full block name => { inputs, outputs }
   problems: [],             // from the last check or run
+  displays: {},             // full name of a Display block => the numbers it shows, from the last run
+  notes: [],                // from the last check: worth knowing, but nothing that stops a run
   workspace: [],            // variables of the Julia workspace: { name, value }
   sharesWorkspace: false,
   selection: new Set(),     // block names
@@ -231,10 +233,12 @@ async function checkNow() {
     if (JSON.stringify(answer.workspace) !== JSON.stringify(app.workspace)) lastRun.number = -1;
     app.workspace = answer.workspace;
     app.sharesWorkspace = answer.shares_workspace;
+    app.notes = answer.notes;
     app.problems = lastRun.number === number ? lastRun.problems : answer.problems.filter(p => p.level === "error");
     if (app.linked && answer.trouble) app.behind = true;
     if (answer.trouble) app.problems = [{ level: "error", message: answer.trouble, blocks: [], connection: null, at: "" }, ...app.problems];
   } catch (error) {
+    app.notes = [];
     app.problems = [{ level: "error", message: error.message, blocks: [], connection: null, at: "" }];
   }
   app.onChange();
@@ -284,7 +288,8 @@ function firstTag(type) {
   }
 }
 
-export function addBlock(type, x, y) {
+// `also(doc, name)` can change more in the same step.
+export function addBlock(type, x, y, also) {
   const name = freeName({ Inport: "in1", Outport: "out1" }[type] ?? type.replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase());
   app.selection = new Set([name]);
   app.wire = null;
@@ -295,6 +300,7 @@ export function addBlock(type, x, y) {
       connections: [{ from: "in1.out", to: "out1.in" }],
       layout: { in1: { x: 60, y: 100 }, out1: { x: 260, y: 100 } } });
     doc.layout[name] = { x, y };
+    also?.(doc, name);
   });
   return name;
 }
@@ -340,6 +346,14 @@ export function connect(from, to) {
     doc.connections.push(wireOf(from, to, signalName(from, doc)));
   });
   return replaced;
+}
+
+// Put a block between an output and the inputs `tos` that it feeds. The part before the block keeps the name
+// of the signal. This is part of a larger change, so it is no step of its own for undo.
+export function putBetween(doc, from, tos, name, { input, output }) {
+  const signal = signalName(from, doc);
+  doc.connections = [...doc.connections.map(c => c.from === from && tos.includes(c.to) ? wireOf(`${name}.${output}`, c.to) : c),
+    wireOf(from, `${name}.${input}`, signal)];
 }
 
 // The choices for trimming and linearising name signals and blocks in full, so they must
@@ -451,6 +465,15 @@ async function applySettings(name, values, also) {
 
 // Connect an output to a scope, which takes signals of any size and as many as wanted.
 // `input` is where, or nothing for the first free one, or a new one.
+// Connect an output to a Display block, which takes on the size of the signal.
+export async function connectToDisplay(from, block) {
+  const [source, output] = split(from), to = `${block.name}.in`;
+  const size = portsOf(findBlock(source)).outputs.find(p => p.name === output)?.size ?? [];
+  await changeSettings(block.name, { size: size.length ? size : undefined }, doc => {
+    doc.connections = [...doc.connections.filter(c => c.to !== to), wireOf(from, to, signalName(from, doc))];
+  });
+}
+
 export async function connectToScope(from, block, input) {
   const inputs = portsOf(block).inputs, source = split(from);
   const isFree = p => !app.doc.connections.some(c => c.to === `${block.name}.${p.name}`);

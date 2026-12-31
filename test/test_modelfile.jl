@@ -73,6 +73,7 @@ function many_blocks!(model)
             BusCreator(signals),
         "take" => BusSelector(signals, "b"),
         "take2" => BusSelector(signals), "keep" => ToWorkspace("kept"; size = (3,)),
+        "number" => Display(; size = (3,), digits = 3, unit = "m/s²"),
         "send" => Goto("a tag"; scope = "global", size = (3,)), "receive" =>
             From("a tag"; size = (3,)),
         "generator" =>

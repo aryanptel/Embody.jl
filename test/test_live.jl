@@ -87,9 +87,10 @@ end
     model = Dict{String, Any}("document" => Dict{String, Any}("name" => "t",
         "simulation" => Dict{String, Any}("stop" => 60, "pace" => 1),
         "blocks" =>
-            [entry("k", "Keyboard"), entry("x", "Integrator"), entry("view", "Scope")],
+            [entry("k", "Keyboard"), entry("x", "Integrator"), entry("view", "Scope"), entry("d", "Display")],
         "connections" => [
-            Dict("from" => "k.out", "to" => "x.in"), Dict("from" => "x.out", "to" => "view.in")]))
+            Dict("from" => "k.out", "to" => "x.in"), Dict("from" => "x.out", "to" => "view.in"),
+            Dict("from" => "x.out", "to" => "d.in")]))
     try
         @test call("live") == Dict("running" => false)
         run = @async call("simulate", model)
@@ -103,6 +104,11 @@ end
         sleep(1)
         result = call("live", Dict("plots" => true, "run" => number))
         @test result["to"] > 0.5 && !haskey(result, "runs")
+        # The display follows the signal, which rises with time while the key is held.
+        shown = only(result["displays"]["d"])
+        @test shown > 0
+        sleep(0.5)
+        @test only(call("live", Dict("plots" => true, "run" => number))["displays"]["d"]) > shown
         line = call("signals", Dict("items" =>
             [Dict("run" => number, "signal" => "x.out")]))
         @test line["series"][1]["lines"][1]["values"][end] > 0
@@ -115,6 +121,8 @@ end
         @test timedwait(() -> istaskdone(run), 20) == :ok
         result = fetch(run)
         @test result["stopped"] && result["time"] ≈ stoppedAt
+        line = call("signals", Dict("items" => [Dict("run" => result["runs"][end]["number"], "signal" => "x.out")]))
+        @test only(result["displays"]["d"]) == line["series"][1]["lines"][1]["values"][end]
         @test length(result["runs"]) == 1
 
         # Go on, and then again after the end.

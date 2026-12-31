@@ -3,7 +3,7 @@ using Test
 
 # Runs every file, or only those named: Pkg.test(test_args = ["model", "order"])
 # GitHub runs the two halves "heavy" and "others" at the same time.
-const FILES = ["interface", "basic_blocks", "model", "order",
+const FILES = ["interface", "basic_blocks", "model", "order", "loops",
     "simulate", "signals", "postprocess", "display", "more_blocks",
     "linear", "sampled", "filters", "events", "functions", "subsystem", "tags", "conditional", "reference",
     "expressions", "nonlinear", "environment", "state", "live", "links",

@@ -16,7 +16,7 @@ Julia checks it, runs it and writes the file.
 ## Principles
 
 - **The rules exist once, in Julia.** After every change the page sends the whole
-  model to be checked, and gets back each block's ports and a list of problems. The
+  model to be checked, and gets back each block's ports and a list of problems, and one of notes that do not stop a run. The
   page never decides for itself whether a connection is valid.
 - **One layout for a model.** The page, the server and the file use the same
   structure, so there is nothing to convert.
@@ -39,6 +39,16 @@ grid. The library is loaded only when it is first needed.
 - Flipped blocks belong in a path that runs back to the left, so their wires are given to the library the other way round.
 - Block sizes and flips do not change, and neither do the insides of subsystems.
 - `editor/elk.bundled.js` is the published file of elkjs 0.12.2. Replace it as a whole, and do not edit it.
+
+## Putting a block into a wire
+
+A block dropped on a wire is put into it, using its first input and first output. The wire nearest to the middle of the block counts,
+with all its branches that run there.
+
+- The dragged block does not push the wire away, as other blocks do. Otherwise it could never be reached.
+- The block moves up or down onto a wire that goes across, and is flipped if the signal goes to the left.
+- The part before the block keeps the name and the linear analysis point of the signal, because both belong to the output.
+- A block with a `size` setting takes on the size of the signal. If the ports do not fit, the wire stays whole.
 
 ## Look
 

@@ -460,11 +460,11 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   // On white, for documents.
   async function savePicture() {
     if (!shown.some(p => p.lines.length)) throw new Error("There is nothing to save yet.");
-    const width = plots.clientWidth, root = getComputedStyle(document.documentElement);
+    const columns = grid ? grid.columns() : 1, wide = grid ? panes[0].node.offsetWidth : plots.clientWidth;
+    const width = wide * columns, root = getComputedStyle(document.documentElement);
     const colours = Array.from({ length: MOST_LINES }, (_, k) => `--s${k + 1}: ${root.getPropertyValue(`--s${k + 1}`)}`).join(";");
     const measureText = document.createElement("canvas").getContext("2d");
     measureText.font = "12px Arial";
-    const columns = grid ? grid.columns() : 1, wide = width / columns;
     let top = 6, rowTop = 6, bottom = 6;
     const parts = panes.flatMap((pane, k) => {
       const left = k % columns * wide;

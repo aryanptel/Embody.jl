@@ -5,22 +5,24 @@ import { byId, html, toast } from "./dom.js";
 import { show } from "./plot.js";
 import { setRuns, signalView } from "./signals.js";
 
-const LAYOUTS = [[1, 1, "One plot"], [2, 1, "Two rows"], [3, 1, "Three rows"], [1, 2, "Two columns"], [2, 2, "2 × 2 plots"], [3, 2, "3 × 2 plots"]];
+const MOST = 8;          // rows, and columns, of plots
 const MOST_LISTED = 300;
 const side = byId("run-side");
 
 let runs = [], changes = null, comparing = false, renaming = false;
 // What is plotted, kept when the page is loaded again. `plots` has a list of { run, signal } for each plot, also
-// for those that the layout has no room for at the moment. `known` is the highest number of a run seen so far.
-const choice = { layout: 0, active: 0, plots: null, known: 0, takeOver: true,
+// for those that are not shown with this number of rows and columns. `known` is the highest number of a run seen so far.
+const choice = { rows: 1, columns: 1, active: 0, plots: null, known: 0, takeOver: true,
   ...JSON.parse(sessionStorage.getItem("choice") ?? "null") };
-choice.plots ??= Array.from({ length: Math.max(...LAYOUTS.map(([down, beside]) => down * beside)) }, () => []);
+choice.plots ??= Array.from({ length: MOST * MOST }, () => []);
 const remember = () => sessionStorage.setItem("choice", JSON.stringify(choice));
 
 const folded = new Map();        // number of a run => whether its signals are hidden, if chosen by the user
 const runOf = number => runs.find(run => run.number === number);
 const signalOf = (number, name) => runOf(number)?.signals.find(s => s.name === name);
-const rows = () => LAYOUTS[choice.layout][0], columns = () => LAYOUTS[choice.layout][1];
+// Where a plot on screen is in `choice.plots`. A plot keeps its row and column when the others change.
+const slotOf = k => Math.floor(k / choice.columns) * MOST + k % choice.columns;
+const paneCount = () => choice.rows * choice.columns;
 
 // ---- The plots ----
 
@@ -34,15 +36,15 @@ function plottedItems() {
     return [{ ...item, pane: 0, after: `, ${runOf(baseline).name}` }, { ...item, run: other, pane: 0, after: `, ${runOf(other).name}` },
       { ...item, minus: other, pane: 1, after: `: ${runOf(baseline).name} − ${runOf(other).name}` }];
   }
-  const items = choice.plots.slice(0, rows() * columns()).flatMap((plot, pane) => plot.map(item => ({ ...item, pane })));
+  const items = Array.from({ length: paneCount() }, (_, pane) => choice.plots[slotOf(pane)].map(item => ({ ...item, pane }))).flat();
   const several = new Set(items.map(item => item.run)).size > 1;
   return items.map(item => ({ ...item, label: signalOf(item.run, item.signal).title, after: several ? `, ${runOf(item.run).name}` : "" }));
 }
 
 const view = signalView({
-  grid: { items: plottedItems, count: () => comparing ? 2 : rows() * columns(), columns: () => comparing ? 1 : columns(),
-    active: () => comparing ? -1 : choice.active,
-    onActive: k => { if (!comparing && k !== choice.active) { choice.active = k; remember(); fillSide(); } } },
+  grid: { items: plottedItems, count: () => comparing ? 2 : paneCount(), columns: () => comparing ? 1 : choice.columns,
+    active: () => comparing ? -1 : Math.floor(choice.active / MOST) * choice.columns + choice.active % MOST,
+    onActive: k => { if (!comparing && slotOf(k) !== choice.active) { choice.active = slotOf(k); remember(); fillSide(); } } },
   onStatus: (text, clock) => { byId("message").textContent = comparing && text ? "Choose a signal on the left" : text || "Ready"; byId("clock").textContent = clock; },
   onTable: () => {},
 });
@@ -161,7 +163,7 @@ function setMode(compares) {
   document.body.classList.toggle("comparing", compares);
   byId("show-plots").setAttribute("aria-pressed", !compares);
   byId("show-comparison").setAttribute("aria-pressed", compares);
-  byId("grid").disabled = compares;
+  byId("rows").disabled = byId("columns").disabled = compares;
   if (compares) compare(); else { fillSide(); view.update(); }
 }
 
@@ -211,13 +213,15 @@ async function watch() {
 
 byId("show-plots").addEventListener("click", () => setMode(false));
 byId("show-comparison").addEventListener("click", () => setMode(true));
-byId("grid").append(...LAYOUTS.map(([, , text], k) => html("option", { value: k, selected: k === choice.layout }, text)));
-byId("grid").addEventListener("change", event => {
-  choice.layout = Number(event.target.value);
-  choice.active = Math.min(choice.active, rows() * columns() - 1);
-  fillSide();
-  plotChanged();
-});
+for (const key of ["rows", "columns"]) {
+  byId(key).append(...Array.from({ length: MOST }, (_, k) => html("option", { value: k + 1, selected: k + 1 === choice[key] }, k + 1)));
+  byId(key).addEventListener("change", event => {
+    choice[key] = Number(event.target.value);
+    choice.active = Math.min(Math.floor(choice.active / MOST), choice.rows - 1) * MOST + Math.min(choice.active % MOST, choice.columns - 1);
+    fillSide();
+    plotChanged();
+  });
+}
 byId("take-over").checked = choice.takeOver;
 byId("take-over").addEventListener("change", event => { choice.takeOver = event.target.checked; remember(); });
 byId("load-csv").addEventListener("click", () => byId("csv-input").click());

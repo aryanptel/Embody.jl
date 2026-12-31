@@ -29,7 +29,8 @@ await check("signals named in Julia are plotted at once, from both runs", async 
 });
 
 await check("each plot of a grid has its own signals", async () => {
-  await page.locator("#grid").selectOption({ label: "2 × 2 plots" });
+  await page.locator("#rows").selectOption("2");
+  await page.locator("#columns").selectOption("2");
   await page.waitForFunction(() => document.querySelectorAll(".pane").length === 4);
   await page.locator(".pane").nth(1).click();
   assert.equal(await run("two").locator("label", { hasText: "x" }).locator("input").isChecked(), false);
@@ -38,6 +39,26 @@ await check("each plot of a grid has its own signals", async () => {
   assert.deepEqual([await legendText(0), await legendText(1)], [["x, one", "x, two"], ["y, two"]]);
   const boxes = await page.locator(".pane").evaluateAll(list => list.map(node => { const { x, y } = node.getBoundingClientRect(); return [x, y]; }));
   assert.ok(boxes[1][0] > boxes[0][0] && boxes[1][1] === boxes[0][1] && boxes[2][1] > boxes[0][1]);
+});
+
+await check("a plot keeps its signals when the number of rows or columns changes", async () => {
+  const count = number => page.waitForFunction(number => document.querySelectorAll(".pane").length === number, number);
+  await page.locator("#columns").selectOption("3");
+  await count(6);
+  assert.deepEqual([await legendText(0), await legendText(1), await legendText(3)], [["x, one", "x, two"], ["y, two"], []]);
+  await page.locator("#columns").selectOption("1");
+  await count(2);
+  assert.deepEqual([await legendText(0), await legendText(1)], [["x, one", "x, two"], []]);
+  // Many plots scroll, so that each stays large enough to see.
+  await page.locator("#rows").selectOption("8");
+  await page.locator("#columns").selectOption("8");
+  await count(64);
+  await page.waitForFunction(() => [...document.querySelectorAll(".pane .screen")].length === 64 && document.querySelectorAll(".curve").length === 3);
+  await page.locator("#rows").selectOption("2");
+  await page.locator("#columns").selectOption("2");
+  await count(4);
+  await page.locator(".pane").nth(1).click();
+  assert.deepEqual(await legendText(1), ["y, two"]);
 });
 
 await check("a picture of all plots can be saved", async () => {

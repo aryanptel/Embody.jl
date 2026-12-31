@@ -13,7 +13,10 @@
     <button id="show-plots" title="Plot the ticked signals" aria-pressed="true">Plots</button>
     <button id="show-comparison" title="Compare all signals of two runs, with tolerances" aria-pressed="false">Compare runs</button>
   </div>
-  <div class="tools"><select id="grid" title="How many plots, and where" aria-label="Layout of the plots"></select></div>
+  <div class="tools" role="group" aria-label="Plots">
+    <label class="setting" title="How many plots below each other"><span>Rows</span><select id="rows"></select></label>
+    <label class="setting" title="How many plots beside each other"><span>Columns</span><select id="columns"></select></label>
+  </div>
   <label class="setting" title="A new run is plotted in place of the run before it. Switch this off to keep the earlier one"><input id="take-over" class="switch" type="checkbox"><span>Follow the latest run</span></label>
   <div class="tools push">
     <button id="load-csv" title="Add the signals of a CSV file as a run. The first column is the time in seconds">Load CSV…</button>

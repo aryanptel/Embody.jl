@@ -117,7 +117,7 @@ last 100 runs. Besides the tools above:
 | To | Do |
 |---|---|
 | Plot a signal | Tick it below its run. Signals of several runs can be in one plot |
-| Show several plots | Choose a layout, such as **2 × 2 plots**. Click a plot, then tick its signals. All plots show the same time range |
+| Show several plots | Choose the number of **Rows** and **Columns**, up to 8 of each. If they do not fit, scroll. Click a plot, then tick its signals. All plots show the same time range. A plot that no longer fits keeps its signals for when there is room again |
 | See each new run in place of the one before | Leave **Follow the latest run** on. Switch it off to keep the earlier run in the plots |
 | Compare all signals of two runs | **Compare runs**: choose a baseline and set the tolerances. Each signal passes or fails. Click one to see both runs and their difference. A signal fails if it is ever further from the baseline than both tolerances allow |
 | Add a measurement or an earlier result | **Load CSV…**. The first line has the names, and the first column the time in seconds |

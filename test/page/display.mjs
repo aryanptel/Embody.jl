@@ -16,7 +16,7 @@ await page.evaluate(async () => {
   const { edit } = await import("./model.js");
   edit(doc => {
     doc.simulation = { stop: 60, pace: 1 };
-    doc.blocks = [{ name: "t", type: "Clock" }, { name: "now", type: "Display" }, { name: "m", type: "Constant", value: [[1, -0.5], [1e-7, 123456789]] }, { name: "table", type: "Display" }];
+    doc.blocks = [{ name: "t", type: "Clock" }, { name: "now", type: "Display", unit: "Hz" }, { name: "m", type: "Constant", value: [[1, -0.5], [1e-7, 123456789]] }, { name: "table", type: "Display" }];
     doc.connections = [{ from: "t.out", to: "now.in" }];
     doc.layout = { t: { x: 60, y: 60 }, now: { x: 200, y: 60 }, m: { x: 60, y: 200 }, table: { x: 300, y: 200 } };
   });
@@ -52,13 +52,13 @@ await check("the number follows the signal in real time", async () => {
   const second = Number(await shown("now"));
   assert.ok(second - first > 0.5 && second - first < 2, `${first} ${second}`);
   assert.equal(await width(), wide);
-  // Every number is inside the screen of its block.
-  assert.ok(await page.evaluate(() => [...document.querySelectorAll("#canvas text.number")].every(node => {
+  assert.deepEqual(await page.locator("#canvas text.unit").allTextContents(), ["Hz"]);        // the other has none
+  // Every number and unit is inside the screen of its block.
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll("#canvas :is(text.number, text.unit)")].every(node => {
     const a = node.getBoundingClientRect(), b = node.parentNode.querySelector("rect.display").getBoundingClientRect();
     return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
   })));
   assert.deepEqual(await shown("table"), ["1", "1.0000e−7", "−0.50000", "1.2346e8"]);
-  if (process.env.PICTURE_DISPLAY) await page.screenshot({ path: process.env.PICTURE_DISPLAY });
 });
 
 await check("it keeps the last value, which is grey after a change", async () => {
@@ -71,5 +71,14 @@ await check("it keeps the last value, which is grey after a change", async () =>
   await page.evaluate(async () => (await import("./model.js")).edit(doc => { doc.blocks.find(b => b.name === "m").value = [[1, 2], [3, 4]]; }));
   assert.equal(await isStale(), true);
   assert.deepEqual(await shown("now"), last);
+});
+await check("the unit can be typed in the panel, and makes the block wider", async () => {
+  const wide = () => page.evaluate(async () => (await import("./shapes.js")).boxOf((await import("./model.js")).findBlock("table")).w), before = await wide();
+  await page.evaluate(async () => { const { app } = await import("./model.js"); app.selection = new Set(["table"]); app.onChange(); });
+  await page.locator('[data-key="set-unit"]').fill("rad/s");
+  await page.keyboard.press("Enter");
+  await page.locator("#canvas text.unit", { hasText: "rad/s" }).waitFor();
+  assert.ok(await wide() > before);
+  if (process.env.PICTURE_DISPLAY) await page.screenshot({ path: process.env.PICTURE_DISPLAY });
 });
 await browser.close();

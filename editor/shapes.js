@@ -74,6 +74,7 @@ const labelWidth = ports => Math.max(0, ...ports.map(p => p.name.length)) * LABE
 
 const MOST_ROWS = 10, MOST_COLUMNS = 6;      // of a larger signal, only these are shown
 const FRAME = 5;         // between the edge of the block and its screen, as on a multimeter
+const unitOf = block => cut(value(block, "unit").trim(), 12);
 const digitsOf = block => Math.min(15, Math.max(1, Math.round(Number(value(block, "digits"))) || 5));
 
 function numberText(x, digits) {
@@ -94,22 +95,25 @@ export function displayText(block, index) {
 function displayForm(block, { inputs }) {
   const [rows = 1, columns = 1] = inputs[0]?.size ?? [], column = block.name ? (digitsOf(block) + 7) * 6.6 : 40;
   const table = { rows, columns, shownRows: Math.min(rows, MOST_ROWS), shownColumns: Math.min(columns, MOST_COLUMNS), column };
-  const more = { below: rows > MOST_ROWS, beside: columns > MOST_COLUMNS };
+  const more = { below: rows > MOST_ROWS, beside: columns > MOST_COLUMNS, unit: unitOf(block) };
+  more.unitWidth = more.unit && more.unit.length * 7 + 6;
   return { outline: "box", texts: [], table: { ...table, ...more },
-    w: Math.ceil((table.shownColumns * column + (more.beside ? 20 : 0) + 2 * FRAME + 10) / 20) * 20,
+    w: Math.ceil((table.shownColumns * column + (more.beside ? 20 : 0) + Number(more.unitWidth) + 2 * FRAME + 10) / 20) * 20,
     h: Math.max(40, Math.ceil(((table.shownRows + (more.below ? 1 : 0)) * 16 + 2 * FRAME + 6) / 20) * 20) };
 }
 
 // The screen with the numbers, which stand below each other and end at the right side of their columns.
-function displayTable(block, { w, h, table: { rows, shownRows, shownColumns, column, below, beside } }) {
-  const left = (w - shownColumns * column - (beside ? 20 : 0)) / 2, top = h / 2 - (shownRows + (below ? 1 : 0) - 1) * 8;
+function displayTable(block, { w, h, table: { rows, shownRows, shownColumns, column, below, beside, unit, unitWidth } }) {
+  const left = (w - shownColumns * column - (beside ? 20 : 0) - unitWidth) / 2, top = h / 2 - (shownRows + (below ? 1 : 0) - 1) * 8;
   const parts = [svg("rect", { class: "display", x: FRAME, y: FRAME, width: w - 2 * FRAME, height: h - 2 * FRAME, rx: 3 })];
   for (let k = 0; k < shownColumns; k++) for (let i = 0; i < shownRows; i++) {
     const index = k * rows + i;
     parts.push(svg("text", { class: "number", "data-block": block.name, "data-index": index, x: left + (k + 1) * column - 2, y: top + i * 16 }, displayText(block, index)));
   }
   if (below) parts.push(svg("text", { x: w / 2, y: top + shownRows * 16 }, "⋮"));
-  if (beside) parts.push(svg("text", { x: w - 12, y: h / 2 }, "…"));
+  const end = left + shownColumns * column;
+  if (beside) parts.push(svg("text", { x: end + 10, y: h / 2 }, "…"));
+  if (unit) parts.push(svg("text", { class: "unit", x: end + (beside ? 20 : 0) + 4, y: h / 2 }, unit));
   return parts;
 }
 

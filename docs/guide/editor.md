@@ -86,7 +86,7 @@ There are three ways to look at signals:
   all are taken, and takes on the size of the signal. In its settings, **Plots** puts the signals in one plot or each in its own,
   and **Labels** names them, as in `target, speed`.
 - A **`Display`** block shows the present value as a number, on the block itself, and after a run the last one. It takes on the size of the
-  signal when you drag a wire onto it. The number is grey once the model has changed since the run.
+  signal when you drag a wire onto it. In its settings, **Unit** adds a text such as `Hz` beside the number. The number is grey once the model has changed since the run.
 - **Plot signals** above the diagram lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
   this.
 

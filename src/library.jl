@@ -698,8 +698,10 @@ register_block!(Subsystem; name = "ModelReference", category = "Subsystems",
 register_block!(Display; category = "Viewing",
     summary = "Shows the value of a signal while the model runs",
     settings = [size_setting(),
-        Setting("digits", :number, 5, "Significant digits to show, from 1 to 15"; label = "Digits")],
-    build = (size, digits) -> Display(; size, digits), values = block -> (block.size, block.digits))
+        Setting("digits", :number, 5, "Significant digits to show, from 1 to 15"; label = "Digits"),
+        Setting("unit", :text, "", "Shown beside the number, such as Hz"; label = "Unit")],
+    build = (size, digits, unit) -> Display(; size, digits, unit),
+    values = block -> (block.size, block.digits, block.unit))
 
 register_block!(ToWorkspace; category = "Viewing",
     summary = "Stores a signal in a Julia variable after a run",

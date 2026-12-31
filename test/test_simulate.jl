@@ -37,6 +37,7 @@ Embody.outputs!(y, ::Clock, x, z, u, t) = (y[1][] = t; nothing)
 
 @testset "Display" begin
     @test check_block(Display()) && check_block(Display(size = (2, 3), digits = 3))
+    @test Display().unit == "" && Display(unit = " Hz ").unit == "Hz"
     @test_throws "from 1 to 15" Display(digits = 0)
     @test_throws "from 1 to 15" Display(digits = 2.5)
 end

@@ -312,11 +312,12 @@ function inports(block::Scope)
 end
 
 """
-    Display(; size = (), digits = 5)
+    Display(; size = (), digits = 5, unit = "")
 
 Shows the value of a signal as a number on the block itself, in the editor. While the model runs, also in real
 time, the number follows the signal, and after the run it is the last value. `digits` says how many
 significant digits to show, from 1 to 15. A vector is shown as a column, and a matrix as a table.
+`unit` is a text to show beside the number, such as `"Hz"`. It is only a label: nothing is converted or checked.
 
 In code, read the signal from the result instead, as `result["name.in"]`.
 
@@ -325,11 +326,12 @@ Ports: input `in`, of the given `size`.
 struct Display{N} <: AbstractBlock
     size::Dims{N}
     digits::Int
+    unit::String
 
-    function Display(; size::Dims{N} = (), digits::Real = 5) where {N}
+    function Display(; size::Dims{N} = (), digits::Real = 5, unit::AbstractString = "") where {N}
         isinteger(digits) && 1 <= digits <= 15 ||
             throw(ArgumentError("`digits` must be a whole number from 1 to 15, got $digits"))
-        return new{N}(size, digits)
+        return new{N}(size, digits, strip(unit))
     end
 end
 

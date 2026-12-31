@@ -536,6 +536,7 @@ Inputs: `in`. Outputs: none.
 |---|---|---|
 | Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
 | Digits (`digits`) | `5` | Significant digits to show, from 1 to 15 |
+| Unit (`unit`) | blank | Shown beside the number, such as Hz |
 
 ### ToWorkspace
 

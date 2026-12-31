@@ -88,6 +88,10 @@ renamed, copied or grouped. In Julia it is in `Model.signals`, one table for eac
   again after zooming. Measurements use every recorded point, with the functions of `src/postprocess.jl`, so
   the page and a script always agree.
 - The last five runs are kept, or fewer above 1 GB.
+- **There is one data inspector for the whole Julia process** (`src/inspector.jl`, `editor/dataInspector.js`). It is a server of its own
+  without a model, so it can outlive the editor, and it uses the same view, given the signals of each plot. While it is open, each
+  editor gives it every run, also one that is still going on. The page asks for changes about twice a second. It keeps 100 runs, or
+  fewer above 2 GB. The results are shared with the editor, not copied.
 - **A signal is a straight line between points, and jumps where a time appears twice.** Every average is over time,
   because the solver's steps vary.
 - `RecipesBase` lets the package Plots draw results without this package needing it.

@@ -90,6 +90,22 @@ plot_signals(out, "motor", "voltage_limit"; layout = "separate")
 plot_signals(["Kp = 4" => out, "Kp = 1" => slower], "motor")          # two runs in one plot
 ```
 
+### The data inspector
+
+The data inspector is a window of its own that lists the signals of many runs. It suits a second screen: the model on one, the plots on
+the other. It opens with **Data inspector** in the toolbar of the editor, or from Julia:
+
+```julia
+out = simulate(load_model("motor.toml"); stop = 5)
+open_inspector("Kp = 4" => out; signals = ["motor"])       # plots this signal at once
+open_inspector("Kp = 1" => slower; signals = ["motor"])    # a second call adds a run to the same window
+```
+
+In a script, each call waits until the window is closed. Give all results in one call, as in
+`open_inspector("Kp = 4" => out, "Kp = 1" => slower)`, or use `wait = false` in all calls but the last one.
+
+What the window can do is in [The graphical editor](editor.md#the-data-inspector).
+
 For figures in a report, install the package [Plots](https://docs.juliaplots.org) once with `using Pkg; Pkg.add("Plots")`. It can plot
 results of Embody directly, and also one signal against another, such as a flight path:
 
@@ -103,7 +119,8 @@ savefig("motor.pdf")
 ### Keeping and saving signals
 
 A long run of a large model can use a lot of memory. `simulate(model; stop = 5, save = ["x.out"])` keeps only the signals you name.
-`save_csv("run.csv", out)` writes a result to a file. A `ToWorkspace` block stores a signal in a variable of its own after each run.
+`save_csv("run.csv", out)` writes a result to a file, and `load_csv("run.csv")` reads it again. `load_csv` also reads a measurement, if its first
+column is the time in seconds. A `ToWorkspace` block stores a signal in a variable of its own after each run.
 
 ## Stopping, saving and going on
 

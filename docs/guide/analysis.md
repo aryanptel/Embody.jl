@@ -197,7 +197,7 @@ published values within 1%. The effects of the controls are typical values, not 
 | `in = in.setExternalInput([t u])` | `sim(mdl; inputs = [t u])`, or by name |
 | `in = in.setVariable('mass', 1200)` | `sim(mdl; parameters = (mass = 1200,))` |
 | `stepinfo(y, t)`, `stepinfo(sys)` | `step_info(out, "speed")`, `step_info(sys)` |
-| Simulation Data Inspector | **Plot signals** in the editor, or `plot_signals(out)` |
+| Simulation Data Inspector | **Data inspector** in the editor, or `open_inspector("name" => out)` |
 | `slbuild(subsystem)` | `generate_c(model, "controller")`, or **C code** in the editor |
 | `resample(ts, times)` | `resample_signals(out, times)` |
 

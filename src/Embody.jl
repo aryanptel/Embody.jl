@@ -25,11 +25,11 @@ using SciMLBase: NonlinearFunction, NonlinearLeastSquaresProblem, ODEFunction, O
 
 export AbstractBlock, Port, Continuous, Periodic, Triggered, check_block
 export Model, add!, connect!, check_model, execution_order
-export simulate, SimulationResult, save_csv, SimulationState, final_state, save_state,
+export simulate, SimulationResult, save_csv, load_csv, SimulationState, final_state, save_state,
        load_state
 export name_signal!
 export signal_at, resample_signals, signal_statistics, step_info, spectrum, compare_results,
-       plot_signals
+       plot_signals, open_inspector
 export trim, operating_point, OperatingPoint, linearise, linearize, LinearModel,
        frequency_response, step_response
 export tune, TuningResult, SettlingTime, RiseTime, Overshoot, SignalLimit, DiskMargin
@@ -99,6 +99,7 @@ include("ccode.jl")
 include("sil.jl")
 include("editor.jl")
 include("plots.jl")
+include("inspector.jl")
 include("analysis.jl")
 include("scripts.jl")
 include("tune.jl")

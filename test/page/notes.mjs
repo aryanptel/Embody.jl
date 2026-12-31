@@ -11,7 +11,7 @@ const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 await page.goto(process.argv[2]);
-await page.waitForFunction(async () => (await import("./model.js")).app.library.size > 0);
+await page.locator(".library-item").first().waitFor();       // the page has started
 
 const change = more => page.evaluate(async more => {
   const { edit } = await import("./model.js");

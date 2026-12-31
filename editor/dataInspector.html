@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data inspector – Embody</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body id="inspector-page">
+<header id="top-bar" role="toolbar" aria-label="Main">
+  <div id="brand"><img src="icon.svg" alt="" width="26" height="26"><strong>Data inspector</strong></div>
+  <div class="tools" role="group" aria-label="What to show">
+    <button id="show-plots" title="Plot the ticked signals" aria-pressed="true">Plots</button>
+    <button id="show-comparison" title="Compare all signals of two runs, with tolerances" aria-pressed="false">Compare runs</button>
+  </div>
+  <div class="tools" role="group" aria-label="Plots">
+    <label class="setting" title="How many plots below each other"><span>Rows</span><select id="rows"></select></label>
+    <label class="setting" title="How many plots beside each other"><span>Columns</span><select id="columns"></select></label>
+  </div>
+  <label class="setting" title="A new run is plotted in place of the run before it. Switch this off to keep the earlier one"><input id="take-over" class="switch" type="checkbox"><span>Follow the latest run</span></label>
+  <div class="tools push">
+    <button id="load-csv" title="Add the signals of a CSV file as a run. The first column is the time in seconds">Load CSV…</button>
+    <button id="delete-runs" title="Remove every run from this window. Results in Julia stay">Clear</button>
+  </div>
+</header>
+<main>
+  <nav id="run-side" aria-label="Runs"></nav>
+</main>
+<footer><span id="message">Ready</span><span id="clock"></span></footer>
+<div id="toast" role="status"></div>
+<input id="csv-input" type="file" accept=".csv,.tsv,.txt" multiple hidden>
+<script type="module" src="dataInspector.js"></script>
+</body>
+</html>

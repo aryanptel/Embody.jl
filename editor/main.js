@@ -410,6 +410,11 @@ const actions = {
   signals: () => openPlots(),
   "c-code": guard(async () => { await finishTyping(); await openCode(showRunProblems, showTestRuns); }),
   sil: guard(async () => { await finishTyping(); await openTest(showRunProblems, showTestRuns); }),
+  "data-inspector": guard(async () => {
+    const { opened, shown, url } = await call("inspector", { document: app.root });
+    if (!shown) toast(`No window could be opened. Open this address in a browser: ${url}`, 20);
+    else if (opened) toast("The data inspector is already open. It gets every run.");
+  }),
   tools: () => showTools(byId("toolbar").hidden),
   undo, redo, arrange: () => autoArrange(), help: openShortcuts, "zoom-level": fullSize, flip: flipSelection, group, delete: deleteSelection, fit, "zoom-in": () => zoom(1.25), "zoom-out": () => zoom(0.8),
 };

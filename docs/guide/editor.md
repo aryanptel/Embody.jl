@@ -9,8 +9,8 @@ open_editor("motor.toml")       # a model file, new or existing
 
 The block library is on the left, the diagram in the middle, and the properties of whatever you select on the right. The bar at the
 top has the files on the left and the simulation on the right. The bar above the diagram shows where you are in the model, and has the
-tools for the selection and **Plot signals**. **Tools** in the top bar opens a toolbar with **Trim / linearise**, **C code** and
-**Test C code (SIL)**, and it stays open until you press it again. The tools below the diagram are for the view. **Shortcuts** in the lower right corner, or the ? key,
+tools for the selection and **Plot signals**. **Tools** in the top bar opens a toolbar with **Trim / linearise**, **C code**,
+**Test C code (SIL)** and **Data inspector**, and it stays open until you press it again. The tools below the diagram are for the view. **Shortcuts** in the lower right corner, or the ? key,
 lists everything the mouse and the keys do. The window
 fills the screen when it opens. Press F11 to hide the taskbar and the title bar too, and again to bring them back.
 
@@ -107,6 +107,21 @@ The windows of scopes and of **Plot signals** have the same tools:
 | See frequencies | **Spectrum**, of the same part. The average, at 0 Hz, is left out. **dB** makes both axes logarithmic, to show weak frequencies beside strong ones, down to 120 dB below the highest peak. 0 dB is an amplitude of 1 |
 | Compare with an earlier run | Choose it in the list. **Difference** plots the latest run minus the earlier one. The last five runs are kept |
 | Save | **Save…**: the numbers as CSV, or a picture on white for a document |
+
+### The data inspector
+
+**Data inspector** in the toolbar opens a window of its own for plots, which you can move to a second screen. It gets every run of the editor
+while it is open, also while the model still runs, and the results that you give it [from Julia](simulation.md#the-data-inspector). It keeps the
+last 100 runs. Besides the tools above:
+
+| To | Do |
+|---|---|
+| Plot a signal | Tick it below its run. Signals of several runs can be in one plot |
+| Show several plots | Choose the number of **Rows** and **Columns**, up to 8 of each. If they do not fit, scroll. Click a plot, then tick its signals. All plots show the same time range. A plot that no longer fits keeps its signals for when there is room again |
+| See each new run in place of the one before | Leave **Follow the latest run** on. Switch it off to keep the earlier run in the plots |
+| Compare all signals of two runs | **Compare runs**: choose a baseline and set the tolerances. Each signal passes or fails. Click one to see both runs and their difference. A signal fails if it is ever further from the baseline than both tolerances allow |
+| Add a measurement or an earlier result | **Load CSV…**. The first line has the names, and the first column the time in seconds |
+| Rename or remove a run | ✎ and × beside its name. **Clear** removes all. Results in Julia stay |
 
 One plot shows up to eight lines.
 

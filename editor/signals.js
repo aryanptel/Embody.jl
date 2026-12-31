@@ -36,7 +36,10 @@ function download(name, blob) {
 
 // `choose` adds a list of all signals. `compare` is "none", "all", or the number of an earlier run.
 // `onStatus(message, clock)` is told what to show below the plot, and `onTable(shown)` when the table comes or goes.
-export function signalView({ signals = [], layout = "overlay", choose = false, compare = "none", onStatus, onTable }) {
+// The data inspector chooses the signals itself: `grid` then has `items()`, each { run, signal, pane, label, after } and
+// perhaps `minus`, with the number of plots `count()` and of plots beside each other `columns()`. `active()` is
+// the plot that signals go to, and `onActive(k)` is called when another one is clicked.
+export function signalView({ signals = [], layout = "overlay", choose = false, compare = "none", grid = null, onStatus, onTable }) {
   const id = ++views;
   const zooms = { time: null, spectrum: null };     // null shows everything
   let blockLayout = layout, kind = "time", cursors = null, measuring = false, difference = false, decibels = false;
@@ -54,6 +57,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   // The latest run comes first, so that its colours stay when others are added.
   function items() {
     if (!runs.length) return [];
+    if (grid) return grid.items();
     const others = compared(), several = others.length > 0;
     if (comparing()) return signals.flatMap(({ signal, label }, k) => has(latest(), signal) && has(others[0], signal)
       ? [{ run: latest().number, minus: others[0].number, signal, pane: k, label, after: `: ${latest().name} − ${others[0].name}` }] : []);
@@ -63,7 +67,9 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
 
   function wholeTime() {
     if (!runs.length) return [0, 10];
-    const used = comparing() ? [latest()] : [latest(), ...compared()];
+    const shownRuns = grid && new Set(grid.items().map(item => item.run));
+    const used = grid ? runs.filter(run => shownRuns.has(run.number)) : comparing() ? [latest()] : [latest(), ...compared()];
+    if (!used.length) return [0, 10];
     const from = Math.min(...used.map(r => r.from)), to = Math.max(...used.map(r => r.to));
     return [from, to > from ? to : from + 1];
   }
@@ -120,10 +126,10 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     }
     if (mine !== request) return;          // something newer was asked for
     complete = wanted === "time" && !range && series.every(s => !s.thinned);
-    const count = layout === "separate" ? Math.max(1, signals.length) : 1;
+    const separate = grid || layout === "separate", count = grid ? grid.count() : separate ? Math.max(1, signals.length) : 1;
     shown = Array.from({ length: count }, () => ({ lines: [], total: 0 }));
     list.forEach((item, k) => {
-      const pane = shown[layout === "separate" ? item.pane : 0];
+      const pane = shown[separate ? item.pane : 0];
       for (const line of series[k].lines) {
         pane.total++;
         if (pane.lines.length === MOST_LINES) continue;
@@ -201,7 +207,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     choose && html("div", { class: "signal-side" }, search, list),
     html("div", { class: "signal-main" },
       html("div", { class: "signal-bar", role: "toolbar", "aria-label": "Plot tools" }, html("span", { class: "tabs", role: "group", "aria-label": "Plot" }, tabs.time, tabs.spectrum),
-        decibelButton, fitButton, cursorButton, measureButton, layoutPick, comparePick, differenceLabel, savePick),
+        decibelButton, fitButton, cursorButton, measureButton, !grid && [layoutPick, comparePick, differenceLabel], savePick),
       plots, table));
 
   function mark() {
@@ -266,16 +272,25 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
 
   // ---- Drawing ----
 
+  function markActive() {
+    if (!grid) return;
+    plots.style.setProperty("--columns", grid.columns());
+    panes.forEach((pane, k) => pane.node.classList.toggle("active", panes.length > 1 && k === grid.active()));
+  }
+
   function makePanes() {
-    if (panes.length === shown.length) return;
+    if (panes.length === shown.length) { markActive(); return; }
     panes = shown.map((_, k) => {
       const legend = html("div", { class: "legend" });
       const chart = svg("svg", { class: "plot-svg", role: "img" });
       const pane = { legend, chart, node: html("div", { class: "pane" }, legend, chart), k, frame: null, readouts: [] };
+      if (grid) pane.node.addEventListener("pointerdown", () => { grid.onActive(k); markActive(); });
       listen(pane);
       return pane;
     });
     plots.replaceChildren(...panes.map(p => p.node));
+    plots.classList.toggle("grid", grid !== null);
+    markActive();
   }
 
   const visible = k => shown[k].lines.map((line, colour) => ({ ...line, colour })).filter(line => !hidden.has(line.key));
@@ -292,7 +307,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   }
 
   function drawPane(pane) {
-    const { chart, legend, k } = pane, { lines, total } = shown[k], range = acrossRange(), last = k === panes.length - 1;
+    const { chart, legend, k } = pane, { lines, total } = shown[k], range = acrossRange(), last = k >= panes.length - (grid ? grid.columns() : 1);
     // With values already, since longer text can take another row from the plot.
     pane.readouts = lines.map(line => html("strong", {}, kind === "spectrum" ? "" : show(valueAt(line, range[1]))));
     legend.replaceChildren(...lines.map((line, i) => html("button", { type: "button", "aria-pressed": !hidden.has(line.key), title: "Show or hide this line",
@@ -344,7 +359,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
       shown[pane.k].lines.forEach((line, i) => { pane.readouts[i].textContent = kind === "spectrum" && x === undefined ? "" : show(valueAt(line, at)) + (kind === "spectrum" && decibels ? " dB" : ""); });
     }
     const any = shown.some(p => p.lines.length > 0);
-    onStatus(any || !runs.length ? "" : choose && !signals.length ? "Choose signals on the left" : "These signals are not in the latest run",
+    onStatus(any || !runs.length ? "" : grid ? "Tick signals on the left to plot them" : choose && !signals.length ? "Choose signals on the left" : "These signals are not in the latest run",
       !any ? "" : kind === "time" ? `T = ${show(at)}` : x === undefined ? "" : `${show(decibels ? 10 ** at : at)} Hz`);
   }
 
@@ -445,26 +460,30 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   // On white, for documents.
   async function savePicture() {
     if (!shown.some(p => p.lines.length)) throw new Error("There is nothing to save yet.");
-    const width = plots.clientWidth, root = getComputedStyle(document.documentElement);
+    const columns = grid ? grid.columns() : 1, wide = grid ? panes[0].node.offsetWidth : plots.clientWidth;
+    const width = wide * columns, root = getComputedStyle(document.documentElement);
     const colours = Array.from({ length: MOST_LINES }, (_, k) => `--s${k + 1}: ${root.getPropertyValue(`--s${k + 1}`)}`).join(";");
     const measureText = document.createElement("canvas").getContext("2d");
     measureText.font = "12px Arial";
-    let top = 6;
-    const parts = panes.flatMap(pane => {
+    let top = 6, rowTop = 6, bottom = 6;
+    const parts = panes.flatMap((pane, k) => {
+      const left = k % columns * wide;
+      if (k % columns === 0) rowTop = bottom;
+      top = rowTop + 14;
       let x = 52;
-      top += 14;
       const legend = visible(pane.k).flatMap(line => {
-        const wide = 40 + measureText.measureText(line.label).width;
-        if (x > 52 && x + wide > width) { x = 52; top += 17; }
-        const here = x;
-        x += wide;
+        const room = 40 + measureText.measureText(line.label).width;
+        if (x > 52 && x + room > wide) { x = 52; top += 17; }
+        const here = left + x;
+        x += room;
         return [svg("path", { class: "curve", d: `M${here} ${top - 4}h18`, "stroke-dasharray": lineDashes(line.colour), style: lineStyle(line.colour) }),
           svg("text", { class: "name", x: here + 24, y: top }, line.label)];
       });
-      const chart = svg("g", { transform: `translate(0 ${top + 4})` }, [...pane.chart.children].filter(c => c !== pane.crosshair && c !== pane.area).map(c => c.cloneNode(true)));
-      top += pane.chart.clientHeight + 8;
+      const chart = svg("g", { transform: `translate(${left} ${top + 4})` }, [...pane.chart.children].filter(c => c !== pane.crosshair && c !== pane.area).map(c => c.cloneNode(true)));
+      bottom = Math.max(bottom, top + pane.chart.clientHeight + 8);
       return [...legend, chart];
     });
+    top = bottom;
     const image = svg("svg", { xmlns: "http://www.w3.org/2000/svg", width, height: top, viewBox: `0 0 ${width} ${top}` },
       svg("style", {}, `svg { ${colours} } text { font: 11px Arial, sans-serif; fill: #222; } .name { font-size: 12px; } .screen { fill: #fff; stroke: #666; }
         .rule { stroke: #d0d0d0; } .curve { fill: none; stroke-width: 2; stroke-linejoin: round; } .cursor { stroke: #444; stroke-dasharray: 5 3; }`),

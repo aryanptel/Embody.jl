@@ -314,3 +314,40 @@ dialog:has(.analysis) { width: 820px; max-width: 96vw; }
 .menu-title { color: var(--muted); font-size: 12px; padding: 5px 12px 3px; }
 .point { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .point span { flex: 1; }
+
+/* The data inspector, a window of its own: dataInspector.html */
+#inspector-page { display: flex; flex-direction: column; height: 100vh; }
+#inspector-page #top-bar button[aria-pressed=true] { background: #24535d; font-weight: 600; }
+#inspector-page #top-bar select { color: var(--text); }
+#inspector-page #brand strong { display: inline; }
+#inspector-page #top-bar .setting + .setting { margin-left: 8px; }
+#inspector-page #top-bar .push { margin-left: auto; }
+#inspector-page > main { flex: 1; min-height: 0; display: flex; }
+#inspector-page > footer { flex: none; display: flex; justify-content: space-between; padding: 5px 14px; min-height: 28px; background: var(--bar); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+#run-side { width: 270px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--side); border-right: 1px solid var(--line); overflow: auto; resize: horizontal; min-width: 200px; max-width: 70vw; }
+.comparing #run-side { width: 430px; }
+#run-side p { color: var(--muted); margin: 6px 2px; }
+#inspector-page .signal-view { border-top: none; }
+.run { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.run-head { display: flex; align-items: center; gap: 2px; }
+.run-head .run-name { flex: 1; min-width: 0; font-weight: 600; text-align: left; background: none; border: none; padding: 5px 2px; overflow-wrap: anywhere; }
+.run-head input { flex: 1; min-width: 0; }
+.run-head .small { border: none; background: none; padding: 3px 7px; min-height: 0; color: var(--muted); }
+.run-head .small:hover { background: var(--accent-soft); color: var(--text); }
+.run label { display: block; margin: 0; overflow-wrap: anywhere; padding: 3px 4px 3px 14px; border-radius: 4px; cursor: pointer; }
+.run label:hover { background: var(--accent-soft); }
+.run input[type=checkbox] { vertical-align: middle; }
+.run small { color: var(--muted); }
+.panes.grid { display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(230px, 1fr)); grid-auto-rows: minmax(180px, 1fr); overflow: auto; }
+.panes.grid .legend { flex: none; max-height: 45%; overflow-y: auto; }
+.panes.grid .pane { min-width: 0; min-height: 0; border: 2px solid transparent; }
+.panes.grid .pane.active { border-color: var(--halo); }
+.compare-form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+.compare-form input, .compare-form select { width: 100%; min-width: 0; }
+.compare-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.compare-table th { text-align: left; font-weight: 500; color: var(--muted); }
+.compare-table th, .compare-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.compare-table button { background: none; border: none; padding: 0; min-height: 0; text-align: left; color: var(--accent); text-decoration: underline; }
+.compare-table tr.chosen { background: var(--accent-soft); }
+.compare-table .passed { color: #17703a; font-weight: 600; }
+.compare-table .failed { color: var(--error); font-weight: 600; }

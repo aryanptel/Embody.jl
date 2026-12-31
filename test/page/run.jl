@@ -198,6 +198,28 @@ finally
     close(session)
 end
 
+# The data inspector, with two runs from Julia, a CSV file and an editor.
+mktempdir() do folder
+    file = joinpath(folder, "flight.csv")
+    write(file, "time,speed\n0,1\n1,3\n2,2\n")
+    function wave(amplitude)
+        model = Model("wave")
+        add!(model, "x", Sine(; amplitude))
+        add!(model, "y", Gain(2.0))
+        connect!(model, "x.out" => "y.in")
+        simulate(model; stop = 5, maxstep = 0.05)
+    end
+    inspector = open_inspector("one" => wave(1.0), "two" => wave(1.5);
+        signals = ["x"], window = false)
+    session = Embody.start_editor()
+    try
+        run(`node $(joinpath(@__DIR__, "inspector.mjs")) $(Embody.inspector_url(inspector)) $(Embody.editor_url(session)) $file`)
+    finally
+        close(session)
+        close(inspector)
+    end
+end
+
 # Arrange diagrams of the examples.
 session = Embody.start_editor()
 try

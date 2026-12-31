@@ -8,6 +8,7 @@ export const app = {
   library: new Map(),       // type name => its description
   ports: {},                // full block name => { inputs, outputs }
   problems: [],             // from the last check or run
+  notes: [],                // from the last check: worth knowing, but nothing that stops a run
   workspace: [],            // variables of the Julia workspace: { name, value }
   sharesWorkspace: false,
   selection: new Set(),     // block names
@@ -231,10 +232,12 @@ async function checkNow() {
     if (JSON.stringify(answer.workspace) !== JSON.stringify(app.workspace)) lastRun.number = -1;
     app.workspace = answer.workspace;
     app.sharesWorkspace = answer.shares_workspace;
+    app.notes = answer.notes;
     app.problems = lastRun.number === number ? lastRun.problems : answer.problems.filter(p => p.level === "error");
     if (app.linked && answer.trouble) app.behind = true;
     if (answer.trouble) app.problems = [{ level: "error", message: answer.trouble, blocks: [], connection: null, at: "" }, ...app.problems];
   } catch (error) {
+    app.notes = [];
     app.problems = [{ level: "error", message: error.message, blocks: [], connection: null, at: "" }];
   }
   app.onChange();

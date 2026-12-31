@@ -188,8 +188,11 @@ kbd { font: inherit; font-size: 12px; background: var(--ground); border: 1px sol
 #problems { max-height: 120px; overflow-y: auto; background: var(--error-soft); border-top: 1px solid #e9b8b3; padding: 7px 14px; flex: none; }
 .problem { display: flex; gap: 8px; align-items: baseline; }
 .problem > span:first-child { color: var(--error); }
+#problems.only-notes { background: var(--accent-soft); border-top-color: var(--line); }
+.problem.note > span:first-child { color: var(--accent); }
 .problem button { padding: 0 8px; min-height: 24px; }
 .problem .link { color: var(--text); text-align: left; padding: 2px 0; text-decoration: underline; text-decoration-color: #d79a95; text-underline-offset: 2px; }
+.problem.note .link { text-decoration-color: var(--edge); }
 
 /* In a narrow window, a run gets the room: so another program, such as FlightGear, can be beside it. */
 @media (max-width: 1000px) {

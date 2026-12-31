@@ -174,6 +174,14 @@ finally
     close(session)
 end
 
+# The note about an algebraic loop.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "notes.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # Arrange diagrams of the examples.
 session = Embody.start_editor()
 try

@@ -253,7 +253,7 @@ Models are saved as TOML with a `format_version`, by `save_model` and the editor
 | # | Decision | Choice | Trade-off |
 |---|---|---|---|
 | 1 | Signal sizes | Stated on each block, scalar by default | Simple with clear errors, but more typing than working sizes out automatically |
-| 2 | Algebraic loops | Solve them with Newton's method, but refuse them in C code | A loop made by mistake is not reported, and runs with loops are slower |
+| 2 | Algebraic loops | Solve them with Newton's method, but refuse them in C code | Only the editor points out a loop, which may be a mistake, and runs with loops are slower |
 | 3 | Unit mismatches | Error, with no conversion | Safer, but `deg` to `rad` needs an explicit block |
 | 4 | Model evaluation | One rate-aware engine using DifferentialEquations.jl solvers | Less automatic simplification than ModelingToolkit |
 | 5 | Oldest Julia version | 1.13 | Faster tests and no workarounds for old versions, but users of older versions have to update Julia |

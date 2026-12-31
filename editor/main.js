@@ -79,8 +79,10 @@ function goTo(path) {
 
 function drawProblems() {
   const panel = byId("problems");
-  panel.hidden = app.problems.length === 0;
-  panel.replaceChildren(...app.problems.map(p => {
+  panel.hidden = app.problems.length + app.notes.length === 0;
+  panel.classList.toggle("only-notes", app.problems.length === 0);
+  const notes = app.notes.map(note => ({ ...note, isNote: true, connection: null }));
+  panel.replaceChildren(...[...app.problems, ...notes].map(p => {
     const inWire = p.connection !== null, path = (inWire ? p.at : p.blocks[0] ?? "").split("/").slice(0, -1);
     const show = () => { if (path.join("/") !== app.path.join("/")) goTo(path); };
     const choose = () => {
@@ -91,7 +93,7 @@ function drawProblems() {
     };
     const remove = () => { show(); edit(doc => { doc.connections.splice(p.connection - 1, 1); }); };
     const where = p.blocks.length === 1 ? p.blocks[0] + ": " : "";
-    return html("div", { class: "problem" }, html("span", { "aria-hidden": "true" }, "⚠"),
+    return html("div", { class: p.isNote ? "problem note" : "problem" }, html("span", { "aria-hidden": "true" }, p.isNote ? "ⓘ" : "⚠"),
       p.blocks.length || inWire ? html("button", { class: "link", onclick: choose }, where + p.message) : html("span", {}, p.message),
       inWire && html("button", { onclick: remove }, "Remove wire"));
   }));

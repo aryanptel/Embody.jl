@@ -128,7 +128,9 @@ end
     @test_throws "Whether `s` runs depends immediately on the result" check_model(model)
     path = joinpath(mktempdir(), "loop.toml")
     save_model(path, model)
-    problem = only(Embody.check_document(TOML.parsefile(path)).problems)
+    checked = Embody.check_document(TOML.parsefile(path))
+    problem = only(checked.problems)
+    @test isempty(checked.notes)
     @test problem.level == "error" && "s" in problem.blocks && occursin("cannot be solved", problem.message)
 end
 

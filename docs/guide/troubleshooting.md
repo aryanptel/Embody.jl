@@ -24,7 +24,7 @@ An algebraic loop is a circle of blocks in which each needs the result of the on
 input through a `Sum` is the simplest case.
 
 Embody searches for the values that fit all blocks of the loop, at each moment of a run and also in `trim` and `linearise`. This makes the
-run slower. If there are several solutions, it follows the one that it finds first, starting from 0. It reports an error if
+run slower. The editor shows a note that names the blocks of the loop, in case you did not intend it. If there are several solutions, it follows the one that it finds first, starting from 0. It reports an error if
 
 - there is no solution, or no single one, as for a `Gain` of 1 that feeds itself;
 - a block in the loop jumps, such as a `Compare`, so that no value fits;

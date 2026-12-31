@@ -144,9 +144,9 @@ end
 """
     check_model(model)
 
-Return `true` if every input is connected and there is no algebraic loop.
+Return `true` if every input is connected and the blocks can be put in order.
 Otherwise throw an `ArgumentError` listing all the unconnected inputs, `From` blocks without a `Goto`, or naming
-the blocks in a loop, or those that cannot be in a triggered subsystem.
+the blocks in an algebraic loop that cannot be solved, or those that cannot be in a triggered subsystem.
 """
 function check_model(model::Model)
     missingInputs = ["$prefix$(level.names[i]).$(inports(level.blocks[i])[j].name)"

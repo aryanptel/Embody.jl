@@ -555,9 +555,10 @@ function check_document(doc, workspace = nothing, place = Place())
                 (; level = "error", message = shown == name ? reason : "`$name`: $reason",
                     connection = nothing, at = "", blocks = [shown]))
         end
-        _, loop = find_order(flat)
+        _, loops = find_order(flat)
+        loop = unsolvable_loop(flat, loops)
         isempty(loop) || push!(found,
-            (; level = "error", message = describe_loop(flat, loop),
+            (; level = "error", message = describe_unsolvable(flat, loop),
                 connection = nothing, at = "",
                 blocks = unique(shown_name(model, name) for name in flat.names[loop])))
     catch err         # a loop with no block in it

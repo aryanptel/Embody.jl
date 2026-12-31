@@ -130,7 +130,7 @@ end
     add!(direct, "g", Goto("a"))
     add!(direct, "f", From("a"))
     connect_all!(direct, "k.out" => "g.in", "f.out" => "k.in")
-    @test_throws "algebraic loop" check_model(direct)
+    @test all(iszero, simulate(direct; stop = 1)["k.out"])      # y = 2y
 end
 
 @testset "model files" begin

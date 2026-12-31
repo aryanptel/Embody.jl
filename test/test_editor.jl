@@ -161,7 +161,7 @@ try
             "check",
             doc([block("a", "Gain"), block("b", "Gain")], [
                 wire("a.out", "b.in"), wire("b.out", "a.in")]))
-        @test only(result["problems"])["blocks"] == ["a", "b"]
+        @test isempty(result["problems"])           # a run can solve this loop
 
         _, result = call(session, "check", doc([block("s", "Saturation"; lower = "-inf", upper = "inf")]))
         @test all(problem -> problem["level"] == "incomplete", result["problems"])
@@ -313,8 +313,7 @@ try
               ["s/k"]
         _, result = call(session, "check", whole(3, [
             wire("s.y", "s.u"), wire("s.y", "view.in")]))
-        @test only(filter(problem -> problem["level"] == "error", result["problems"]))["blocks"] ==
-              ["s/k"]
+        @test isempty(result["problems"])
         _, result = call(session, "check",
             doc([block("u", "Inport"), block("y", "Outport")], [wire("u.out", "y.in")]))
         @test isempty(result["problems"])

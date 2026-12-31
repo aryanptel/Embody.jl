@@ -8,7 +8,7 @@ See `docs/design/001-engine.md` for the design.
 """
 module Embody
 
-using LinearAlgebra: I, diagm, eigvals, issuccess, lu, mul!, norm
+using LinearAlgebra: I, diagm, eigvals, issuccess, lu, mul!, norm, opnorm
 import HTTP, ISAtmosphere, JSON, Random, TOML
 import Geodesy, GLFW
 using Base.CoreLogging: NullLogger, current_logger, with_logger
@@ -76,6 +76,7 @@ include("gates.jl")
 include("flatten.jl")
 include("order.jl")
 include("sampling.jl")
+include("loops.jl")
 include("compile.jl")
 include("live.jl")
 include("results.jl")

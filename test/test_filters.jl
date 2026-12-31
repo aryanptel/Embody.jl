@@ -136,7 +136,8 @@ end
     for kind in ANALOG
         @test simulate(loop(LowPassFilter(5, 0.01; kind, order = 2)); stop = 9)["f.out"][end] ≈ 0.5 atol=1e-3
     end
-    @test_throws "algebraic loop" simulate(loop(LowPassFilter(5, 0.01; kind = "fir", order = 2)); stop = 1)
+    # This one depends on its input at once, so the loop has to be solved.
+    @test simulate(loop(LowPassFilter(5, 0.01; kind = "fir", order = 2)); stop = 1)["f.out"][end] ≈ 0.5
 end
 
 @testset "linear model" begin

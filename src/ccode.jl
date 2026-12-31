@@ -773,6 +773,12 @@ function c_problems(flat::Model)
         reason = c_obstacle(flat.blocks[i])
         reason === nothing || push!(found, flat.names[i] => reason)
     end
+    for loop in last(find_order(flat))
+        path = loop_path(flat, loop)
+        path[1] in needed && push!(found,
+            flat.names[path[1]] => describe_loop(flat, path) * ". A simulation can solve it, but C code " *
+                                   "cannot. Rearrange the equations, or add a `UnitDelay` to the loop")
+    end
     return found
 end
 
@@ -839,7 +845,8 @@ end
 
 function plan_c(flat::Model, name)
     needed = c_needed(flat)
-    blocks = filter(sorted_blocks(flat)) do i
+    order, _ = sorted_blocks(flat)
+    blocks = filter(order) do i
         i in needed && !(flat.blocks[i] isa Union{Inport, Outport})
     end
     writer = CWriter(union(C_WORDS, C_USED,

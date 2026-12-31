@@ -11,7 +11,7 @@ signals and timing. They are expensive to change later.
 - Let users write their own blocks in a few lines of plain Julia.
 - Allow trimming and linearisation without redesigning blocks.
 
-**Not supported:** solving algebraic loops, variable-size signals and physical (acausal) components.
+**Not supported:** variable-size signals and physical (acausal) components.
 
 ## 1. Block interface
 
@@ -69,7 +69,7 @@ Rules for block authors:
 4. A periodic block cannot have continuous states.
 
 `feedthrough` defaults to `true` because that is the safe mistake: a wrong `true`
-reports a loop that is not there, but a wrong `false` gives wrong results silently.
+solves a loop that is not there, which only takes time, but a wrong `false` gives wrong results silently.
 
 ## 2. Signals and ports
 
@@ -103,7 +103,7 @@ connect!(model, "source.out" => "speed.in")
 ```
 
 `connect!` rejects a bad connection immediately. `check_model` finds what can only
-be judged once the model is finished: unconnected inputs and algebraic loops.
+be judged once the model is finished: unconnected inputs and algebraic loops that cannot be solved.
 
 `compile(model)` runs once before a simulation:
 
@@ -112,11 +112,29 @@ be judged once the model is finished: unconnected inputs and algebraic loops.
 2. Check connections, sizes, units and frames. Report all problems together.
 3. Sort blocks so each runs after the blocks its feedthrough inputs depend on.
    Ties follow the order blocks were added, so results are repeatable.
-4. If sorting fails, report an algebraic loop and name the blocks in it.
+4. If sorting fails, the blocks of each algebraic loop are kept together and sorted as if the
+   outputs of a few of them were known already.
 5. Assign storage for signals and states.
 
 To evaluate the model at a time `t`, the engine calls `outputs!` on each block in
 sorted order, then `derivatives!` on each block with continuous states.
+
+**Algebraic loops** (`src/loops.jl`). The outputs that were taken as known are guessed. One pass through
+the loop computes them again, and Newton's method changes the guess until both agree.
+
+- It starts from the last solution, then from 0, 1 and -1, and from what one pass
+  makes of those. So where there are several solutions, a run
+  follows one of them.
+- The derivatives come from small differences and are kept while they lead to a solution quickly. A
+  linear loop then takes about three passes.
+- It goes on until rounding stops it. A looser tolerance would disturb the search for events and the
+  differences used to linearise.
+- PathSim uses a fixed-point iteration with Anderson acceleration instead. That needs no derivatives, but
+  is less certain to converge when the gain of the loop is high.
+- A sampled block that is not due, or a block in a subsystem that is off, keeps its outputs. They are
+  then not guessed.
+- `start!` may change states, so each pass at the start begins with the same ones.
+- If the derivatives have no inverse, there is no single solution, and the run stops with an error.
 
 ## 4. Timing
 
@@ -140,9 +158,8 @@ after the start. The solver stops only at ticks where some block is due.
 Between ticks, the outputs of sampled blocks are held constant. A unit delay
 therefore outputs the input from exactly one of its own samples earlier.
 
-**Loops through sampled blocks.** A loop must contain a non-feedthrough input to be
-accepted, even if its blocks run at different rates. This rejects some models that
-could run, but keeps the rule simple. Adding a unit delay resolves it.
+**Loops through sampled blocks.** A loop without a non-feedthrough input counts as algebraic,
+even if its blocks run at different rates. It is solved at each moment for the blocks that run then.
 
 **Events.** Steps have known switching times (`switch_times`), so the solver stops
 exactly there. Until it does, blocks are only shown times before the switch, so no
@@ -198,7 +215,8 @@ was, and every block inside depends on it, so it always runs first. Its outputs 
 - A triggered one runs for one moment: compute, record, update its memory, stop. So it can
   hold only blocks that do not depend on the time in between.
 - With a fixed step, it is switched at the end of the step, and holds the values from its start.
-- Whether a subsystem runs cannot depend immediately on its own outputs. That is a loop.
+- Whether a subsystem runs cannot depend immediately on its own outputs. That is a loop,
+  and it is refused, because Newton's method cannot search for a yes or no.
 - When trimming and linearising, an enabled subsystem follows its signal, without memory. A
   triggered one is constant.
 
@@ -235,7 +253,7 @@ Models are saved as TOML with a `format_version`, by `save_model` and the editor
 | # | Decision | Choice | Trade-off |
 |---|---|---|---|
 | 1 | Signal sizes | Stated on each block, scalar by default | Simple with clear errors, but more typing than working sizes out automatically |
-| 2 | Algebraic loops | Report an error | Some valid models need a delay or rearranging |
+| 2 | Algebraic loops | Solve them with Newton's method, but refuse them in C code | Only the editor points out a loop, which may be a mistake, and runs with loops are slower |
 | 3 | Unit mismatches | Error, with no conversion | Safer, but `deg` to `rad` needs an explicit block |
 | 4 | Model evaluation | One rate-aware engine using DifferentialEquations.jl solvers | Less automatic simplification than ModelingToolkit |
 | 5 | Oldest Julia version | 1.13 | Faster tests and no workarounds for old versions, but users of older versions have to update Julia |

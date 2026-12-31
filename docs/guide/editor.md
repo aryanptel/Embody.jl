@@ -47,6 +47,14 @@ the block. [Vectors, matrices and buses](models.md#vectors-matrices-and-buses) e
 The editor checks the model as you work and lists any problems under the diagram. Click a problem to see the block it is about.
 A model can run once the list is empty.
 
+## Opening files
+
+**Open** first shows the folder of the model, or else Julia's current folder. So `cd("models")` at the Julia prompt chooses where a new
+editor begins. After that, it shows the folder of the last file you opened. Click a folder to go inside, or type a path and press Enter.
+Double-click a file to open it. The links below the path go to Julia's current folder and to your home folder.
+
+**Save** writes to the file that you opened. **Use the browser's file window** is for the case that Julia runs on another computer.
+
 ## Settings
 
 A setting can be:

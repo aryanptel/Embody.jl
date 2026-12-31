@@ -1,6 +1,7 @@
 // Opens a Simulink® model: asks for the variables that have no value, and shows what was not converted.
 import { call } from "./api.js";
 import { byId, html } from "./dom.js";
+import { chooseFile } from "./files.js";
 import { app } from "./model.js";
 
 const dialog = byId("dialog");
@@ -10,12 +11,15 @@ export const isSimulink = name => /\.(slx|mdl)$/i.test(name);
 
 const digits = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 
-// Calls `show` with the answer of Julia once the model is complete. Nothing happens if the user cancels.
-export async function importSimulink(file, show) {
-  const content = digits(new Uint8Array(await file.arrayBuffer()));
-  const convert = variables => call("import", { name: file.name, content, variables });
+// The content of a file from the browser's own window, in a form that Julia can read.
+export const contentOf = async file => ({ content: digits(new Uint8Array(await file.arrayBuffer())) });
+
+// `source` has the content of the file or its path. Calls `show` with the answer of Julia once the model is
+// complete. Nothing happens if the user cancels.
+export async function importSimulink(name, source, show) {
+  const convert = variables => call("import", { name, ...source, variables });
   const answer = await convert({});
-  if (answer.absent) askForValues(file.name, answer.absent, convert, show);
+  if (answer.absent) askForValues(name, answer.absent, convert, show);
   else show(answer);
 }
 
@@ -41,26 +45,27 @@ function askForValues(name, absent, convert, show) {
   // A value from the file read before is not one that the user typed, so it does not count when a file is read.
   const isTyped = name => inputs.get(name).value !== (fromFile.values[name] ?? "");
   const summary = html("p", { class: "summary", role: "status" });
-  const readFile = async chosen => {
+  // `source` has the text of the script or its path. Throws if it cannot be read.
+  const readFile = async (scriptName, source) => {
     complaint.textContent = summary.textContent = "";
     const typed = Object.fromEntries([...inputs].filter(([name]) => isTyped(name)).map(([name, input]) => [name, input.value]));
-    try {
-      const found = await call("read_parameters", { text: await chosen.text(), variables: typed });
-      for (const [name, input] of inputs) if (!isTyped(name)) input.value = "";
-      fromFile = found;
-      [...inputs.keys()].forEach(fillIn);
-      const count = [...inputs.keys()].filter(name => name in found.values).length, lines = found.unused;
-      summary.textContent = `${count} of ${inputs.size} values are from ${chosen.name}.`
-        + (lines.length ? ` Not used, because only simple calculations are read: line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.` : "");
-      ([...inputs.values()].find(input => !input.value.trim()) ?? start).focus();
-    } catch (error) {
-      complaint.textContent = error.message;
-    }
+    const found = await call("read_parameters", { ...source, variables: typed });
+    for (const [name, input] of inputs) if (!isTyped(name)) input.value = "";
+    fromFile = found;
+    [...inputs.keys()].forEach(fillIn);
+    const count = [...inputs.keys()].filter(name => name in found.values).length, lines = found.unused;
+    summary.textContent = `${count} of ${inputs.size} values are from ${scriptName}.`
+      + (lines.length ? ` Not used, because only simple calculations are read: line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.` : "");
+    ([...inputs.values()].find(input => !input.value.trim()) ?? start).focus();
   };
   const picker = html("input", { type: "file", id: "parameter-file", accept: ".m", hidden: true, onchange: async event => {
     const [chosen] = event.target.files;
     event.target.value = "";
-    if (chosen) await readFile(chosen);
+    try {
+      if (chosen) await readFile(chosen.name, { text: await chosen.text() });
+    } catch (error) {
+      complaint.textContent = error.message;
+    }
   } });
   const complaint = html("p", { class: "complaint", role: "alert" });
   const start = html("button", { class: "primary" }, "Import");
@@ -87,7 +92,7 @@ function askForValues(name, absent, convert, show) {
     html("fieldset", {},
       html("p", {}, "This model uses variables of the MATLAB workspace. Give each a value, such as 0.5, 2*pi or [1 2 3]."
         + (app.sharesWorkspace ? " Or define them at the Julia prompt, leave the boxes empty and press Import." : "")),
-      html("p", { class: "from-file" }, html("button", { type: "button", onclick: () => picker.click() }, "Read a MATLAB file…"),
+      html("p", { class: "from-file" }, html("button", { type: "button", onclick: () => chooseFile({ title: "Read a MATLAB file", purpose: "script", open: ({ name, path }) => readFile(name, { path }), browse: () => picker.click() }) }, "Read a MATLAB file…"),
         " A script that sets the variables. It is read, not run.", picker),
       summary, rows, complaint),
     html("footer", {}, start, html("button", { type: "button", onclick: close }, "Cancel")));

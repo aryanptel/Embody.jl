@@ -129,7 +129,8 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .block .label { font-size: 10px; }
 .block .screen { fill: #f1f1f1; }
 .block .number { text-anchor: end; font-variant-numeric: tabular-nums; }
-.stale .block .number { fill: #8c8c8c; }
+.block .display { fill: #e3ebdc; stroke: #59634f; stroke-width: 1; }
+.stale .block .number { fill: #7d8577; }
 .block .axes { fill: none; stroke: #8c8c8c; stroke-width: .8; }
 .block .port { fill: none; stroke: #000; stroke-width: 1; }
 .block .halo { fill: none; stroke: none; }

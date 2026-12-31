@@ -52,6 +52,11 @@ await check("the number follows the signal in real time", async () => {
   const second = Number(await shown("now"));
   assert.ok(second - first > 0.5 && second - first < 2, `${first} ${second}`);
   assert.equal(await width(), wide);
+  // Every number is inside the screen of its block.
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll("#canvas text.number")].every(node => {
+    const a = node.getBoundingClientRect(), b = node.parentNode.querySelector("rect.display").getBoundingClientRect();
+    return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
+  })));
   assert.deepEqual(await shown("table"), ["1", "1.0000e−7", "−0.50000", "1.2346e8"]);
   if (process.env.PICTURE_DISPLAY) await page.screenshot({ path: process.env.PICTURE_DISPLAY });
 });

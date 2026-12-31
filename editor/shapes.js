@@ -73,6 +73,7 @@ const labelWidth = ports => Math.max(0, ...ports.map(p => p.name.length)) * LABE
 // ---- Numbers on a Display block ----
 
 const MOST_ROWS = 10, MOST_COLUMNS = 6;      // of a larger signal, only these are shown
+const FRAME = 5;         // between the edge of the block and its screen, as on a multimeter
 const digitsOf = block => Math.min(15, Math.max(1, Math.round(Number(value(block, "digits"))) || 5));
 
 function numberText(x, digits) {
@@ -95,13 +96,14 @@ function displayForm(block, { inputs }) {
   const table = { rows, columns, shownRows: Math.min(rows, MOST_ROWS), shownColumns: Math.min(columns, MOST_COLUMNS), column };
   const more = { below: rows > MOST_ROWS, beside: columns > MOST_COLUMNS };
   return { outline: "box", texts: [], table: { ...table, ...more },
-    w: Math.ceil((table.shownColumns * column + (more.beside ? 20 : 0) + 12) / 20) * 20,
-    h: Math.max(40, Math.ceil(((table.shownRows + (more.below ? 1 : 0)) * 16 + 8) / 20) * 20) };
+    w: Math.ceil((table.shownColumns * column + (more.beside ? 20 : 0) + 2 * FRAME + 10) / 20) * 20,
+    h: Math.max(40, Math.ceil(((table.shownRows + (more.below ? 1 : 0)) * 16 + 2 * FRAME + 6) / 20) * 20) };
 }
 
-// The numbers stand below each other and end at the right side of their columns.
+// The screen with the numbers, which stand below each other and end at the right side of their columns.
 function displayTable(block, { w, h, table: { rows, shownRows, shownColumns, column, below, beside } }) {
-  const left = (w - shownColumns * column - (beside ? 20 : 0)) / 2, top = h / 2 - (shownRows + (below ? 1 : 0) - 1) * 8, parts = [];
+  const left = (w - shownColumns * column - (beside ? 20 : 0)) / 2, top = h / 2 - (shownRows + (below ? 1 : 0) - 1) * 8;
+  const parts = [svg("rect", { class: "display", x: FRAME, y: FRAME, width: w - 2 * FRAME, height: h - 2 * FRAME, rx: 3 })];
   for (let k = 0; k < shownColumns; k++) for (let i = 0; i < shownRows; i++) {
     const index = k * rows + i;
     parts.push(svg("text", { class: "number", "data-block": block.name, "data-index": index, x: left + (k + 1) * column - 2, y: top + i * 16 }, displayText(block, index)));

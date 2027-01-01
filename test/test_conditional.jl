@@ -47,7 +47,7 @@ function at(result, name, t)
     share = (t - result.time[k]) / (result.time[k + 1] - result.time[k])
     return result[name][k] + share * (result[name][k + 1] - result[name][k])
 end
-SOLVERS = ((;), (; method = "stiff"), (; step = 0.01),
+SOLVERS = ((;), (; method = "stiff"), (; method = "ode45"), (; method = "ode23"), (; step = 0.01),
     (; step = 0.01, method = "euler"), (; step = 0.01, method = "heun"))
 
 @testset "enabled: $states, $outputs, $solver" for states in ("held", "reset"),

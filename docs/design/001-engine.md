@@ -200,6 +200,11 @@ the most accurate on five, and on stiff ones took about 1/100 of Tsit5's time. I
 know how the derivatives change with each state. We measure that ourselves, never across a
 switch: a difference across one looks like an almost infinite slope, which stalls the solver.
 
+`"ode45"` is DP5 and `"ode23"` is BS3, the methods of the Simulink® solvers with these names. In a model of a winch that is
+sampled every 0.5 ms, they were the best of 19 methods for a relative tolerance of 1e-6 and among the best for 1e-3.
+High orders and methods that use earlier steps were no better there, as the solver starts again at each sample. On five
+of our examples DP5 needed about as many evaluations as Tsit5, but its errors were mostly larger, so Tsit5 stays the default.
+
 `simulate(model; step = 0.001)` uses a fixed step instead, with a small Euler, Heun or RK4
 loop of our own. The step must divide the base period exactly. The times of steps are
 whole multiples of the step, rounded once. Samples and known switching times are honoured

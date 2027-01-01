@@ -49,7 +49,7 @@ app.onChange = () => {
   if (document.activeElement !== byId("step")) byId("step").value = step;
   byId("solver").value = solver;
   byId("step-size").hidden = !fixed;
-  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${solver === "stiff" ? "Rodas5P" : "Tsit5"}`)
+  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${VARIABLE_SOLVERS[solver]}`)
     + (from === "trim" ? ", from the trimmed point" : "");
   const name = file?.path?.split(/[\\/]/).at(-1) ?? file?.name ?? (app.linked ? "In the Julia workspace, not saved to a file" : "Not saved to a file");
   byId("file-name").textContent = (isDirty() ? "● " : "") + name;
@@ -73,7 +73,8 @@ app.onChange = () => {
 };
 
 // Show another diagram of the model.
-const isFixed = solver => solver !== "variable" && solver !== "stiff";
+const VARIABLE_SOLVERS = { variable: "Tsit5", ode45: "ode45 (Dormand–Prince)", ode23: "ode23 (Bogacki–Shampine)", stiff: "Rodas5P" };
+const isFixed = solver => !(solver in VARIABLE_SOLVERS);
 
 function goTo(path) {
   enter(path);

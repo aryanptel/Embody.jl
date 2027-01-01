@@ -14,15 +14,21 @@ integrated with a wide range of Julia packages for optimisation, control and ana
 Today, eMBoDy focuses on control engineering and flight dynamics, and it suits other dynamic systems as well. The vision for this tool
 goes beyond these fields: future versions will encompass the modelling of other physical systems.
 
-https://github.com/user-attachments/assets/bd40aacd-8dd9-4a71-8ed3-7532f2f2788d
-
 ![The editor, with a motor speed controller and a plot of its result](docs/images/editor.jpg)
+
+The following video shows a flight simulation with version 0.1.0. The appearance of the editor has changed since then.
+
+https://github.com/user-attachments/assets/bd40aacd-8dd9-4a71-8ed3-7532f2f2788d
 
 ## Capabilities
 
 - **Modelling.** Continuous and sampled blocks can be combined in one model, with support for vector signals, subsystems and references
-  to other models. Simulink® models can be imported from `.slx` files.
-- **Simulation.** Variable-step, stiff and fixed-step solvers are available. The solvers locate the exact time at which a signal switches.
+  to other models.
+- **Simulink® import.** Models can be imported from `.slx` files without MATLAB. A report lists the blocks that were not converted.
+- **Simulation.** Variable-step, stiff and fixed-step solvers are available. The solvers locate the exact time at which a signal switches,
+  and algebraic loops are solved.
+- **Plots and comparison of runs.** The data inspector shows the signals of many runs in a window of its own, and compares two runs with
+  tolerances.
 - **Analysis.** Built-in functionality for trim, linearisation, Bode plots and step responses.
 - **Controller tuning.** Controller gains tuning using NOMAD.jl to meet design requirements.
 - **C code generation.** C code generation capability, SIL verification tool.
@@ -67,6 +73,47 @@ out["speed.in"]         # the signal shown by the scope named "speed"
 
 The [Getting started](docs/guide/gettingStarted.md) guide describes how to construct a model from an empty diagram.
 
+## The editor
+
+The window is arranged around the diagram:
+
+- **Top bar.** The files and examples are on the left, and the simulation settings with **Run** are on the right. **Tools** opens a toolbar
+  with **Trim / linearise**, **C code**, **Test C code (SIL)** and **Data inspector**.
+- **Block library.** The blocks are on the left. They are placed by dragging, or by a double-click on an empty place of the diagram and
+  a search by name.
+- **Diagram.** A block dropped on a wire is inserted into it. The size of a block is changed by dragging a corner, and wires can be moved
+  by hand. **Auto arrange** places the blocks and wires so that few wires cross, and can be undone in one step.
+- **Properties.** The panel on the right shows the settings of the selected block, or the variables of the model.
+
+Results are shown in `Scope` blocks, as numbers in `Display` blocks, or with **Plot signals**, which lists every signal of the last run.
+The chapter [The editor](docs/guide/editor.md) describes all functions, and the ? key lists the shortcuts.
+
+### Data inspector
+
+The data inspector opens in a separate window, for example on a second screen. It receives each new run of the editor while it is open, and
+arranges plots in rows and columns. Two runs can be compared signal by signal with absolute and relative tolerances. Measurements
+can be added from CSV files.
+
+![The data inspector, with the speed of a motor and the voltage of its controller for two gains](docs/images/dataInspector.jpg)
+
+Results can also be sent to it from a script, where `fast` and `slow` are two simulation results:
+
+```julia
+open_inspector("Kp = 0.3" => fast, "Kp = 0.1" => slow)
+```
+
+### Import of Simulink® models
+
+**Open** in the editor accepts `.slx` files. The editor asks for the values of missing variables, which can also be read from a MATLAB
+script. Common blocks, connections, positions and subsystems are converted. Blocks without an equivalent, such as S-functions, become
+empty subsystems with the same ports and are listed in a report. The same import is available in Julia:
+
+```julia
+model, report = import_simulink("winch.slx"; RATIO = 6.2, RADIUS = 0.16)    # values of the model's variables
+```
+
+The guide lists [what is converted](docs/guide/models.md#importing-a-simulink-model).
+
 ## Getting started with scripts
 
 The same functionality is available through scripts. The following model applies a step at 1 second to an integrator, which produces a
@@ -91,7 +138,8 @@ save_model("ramp.toml", model)          # a readable text file, suited to versio
 
 The block library can be extended in five ways:
 
-- **Mathematical expressions.** A `Formula` block evaluates a single expression, such as `0.5 * rho * V^2 * S`.
+- **Mathematical expressions.** A `Formula` block evaluates a single expression, such as `0.5 * rho * V^2 * S`. The expression can
+  use the variables of the model and of the Julia workspace.
 - **Julia functions.** A `JuliaFunction` block calls a function written in Julia, for longer calculations.
 - **Reusable models.** A model saved as a file can be used in other models through a `ModelReference` block.
 - **New block types.** Blocks with their own states can be defined in Julia, as shown in
@@ -136,6 +184,7 @@ limitations:
   and the error message names the blocks in it.
 - The `tune` function evaluates stability and margins at one operating point, and does not support models with several sample times.
 - C code generation is supported for sampled controllers only.
+- The import of Simulink® models covers common blocks and simple Stateflow charts. Masks, S-functions and Simscape are not converted.
 - The automated tests run on Windows and Linux, but not on macOS. They cover only a small part of the editor's user interface.
 - Embody is intended for research, teaching and early design. It is not certified for the development of flight software, and its results
   should be verified before use.

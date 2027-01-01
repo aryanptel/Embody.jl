@@ -8,6 +8,7 @@ import { formatValue } from "./values.js";
 export const GRID = 10;
 const PORT_GAP = 20;
 const SIZE_STEP = 20;
+const LOW = 20;            // height of a block made as low as it can be, for columns of many constants
 const BAR_GAP = 5;         // between the bar of a Mux or Demux and its outputs, which are on the grid
 
 // Line drawings around the middle of a block: faint axes, then the main line.
@@ -197,37 +198,37 @@ function form(block, { inputs, outputs }, room = 0) {
       return { ...box(fraction), texts: [], fraction };
     }
     case "StateSpace": return { ...box(), w: 80, rows: ["ẋ = Ax + Bu", "y = Cx + Du"] };
-    case "Constant": return box([shorten(value(block, "value"), 20)]);
+    case "Constant": return { ...box([shorten(value(block, "value"), 20)]), lowest: LOW };
     default: return box(block.type in DRAWINGS ? [] : [shorten(block.type, 20)]);
   }
 }
 
-// Sizes grow in steps that keep the ports on the grid.
+// Sizes change in steps that keep the ports on the grid. Only a few blocks can also be lower than their usual size.
 const grown = (smallest, wanted) => smallest + Math.max(0, Math.round((wanted - smallest) / SIZE_STEP)) * SIZE_STEP;
 
-function sizeFor({ outline, w, h }, width, height) {
+function sizeFor({ outline, w, h, lowest = h }, width = w, height = h) {
   if (outline === "circle") width = height = Math.max(width, height);
-  return { w: grown(w, width), h: grown(h, height) };
+  return { w: grown(w, width), h: height < h ? Math.max(lowest, h + Math.round((height - h) / SIZE_STEP) * SIZE_STEP) : grown(h, height) };
 }
 
 // The shape of a block in the diagram, which can have been made larger there. `taller`
 // tells by how much, so that the ports can spread, and `scale` enlarges its drawing.
 function shapeOf(block, ports) {
-  const smallest = form(block, ports), { width = 0, height = 0 } = place(block.name);
+  const smallest = form(block, ports), { width, height } = place(block.name);
   const { w, h } = sizeFor(smallest, width, height);
   if (w === smallest.w && h === smallest.h) return smallest;
   const { texts, fraction } = form(block, ports, Math.floor((w - smallest.w) / 6.6));
   return { ...smallest, w, h, texts, fraction, taller: h - smallest.h, scale: { x: w / smallest.w, y: h / smallest.h } };
 }
 
-// Give a block the size nearest to the one wanted. The smallest size is not kept, so
+// Give a block the size nearest to the one wanted. The usual size is not kept, so
 // that such a block still follows its settings. Returns the size it has now.
 export function setSize(block, width, height) {
   const smallest = form(block, portsOf(block)), size = sizeFor(smallest, width, height), at = place(block.name);
   delete at.width;
   delete at.height;
   if (size.w > smallest.w) at.width = size.w;
-  if (size.h > smallest.h) at.height = size.h;
+  if (size.h !== smallest.h) at.height = size.h;
   return size;
 }
 
@@ -248,10 +249,15 @@ function portSpots({ outline, w, h, control, taller = 0 }, count, output, flippe
 
 // A sum with an input below has its name above, clear of the wire.
 const nameIsAbove = (shape, ports) => shape.outline === "circle" && ports.inputs.length === 2;
+// A low block has its name beside it, where it has no port, so that the next one can be close below. This is the
+// space that the name needs there, or 0.
+const nameBeside = (block, shape) => shape.h < 40 && shape.lowest ? block.name.length * 6.2 + 5 : 0;
 
 export function boxOf(block) {
   const ports = portsOf(block), shape = shapeOf(block, ports), at = place(block.name);
-  return { x: at.x, y: at.y, w: shape.w, h: shape.h, nameAbove: nameIsAbove(shape, ports) };
+  const beside = nameBeside(block, shape);
+  return { x: at.x, y: at.y, w: shape.w, h: shape.h, nameAbove: nameIsAbove(shape, ports),
+    nameLeft: at.flipped ? 0 : beside, nameRight: at.flipped ? beside : 0 };
 }
 
 // Every port of a block, with its full name and position.
@@ -340,7 +346,8 @@ export function drawBlock(block, wrong, connected) {
   const { w, h, outline } = shape;
   const inputs = portSpots(shape, ports.inputs.length, false, flipped), outputs = portSpots(shape, ports.outputs.length, true, flipped);
   const open = (list, spots, output) => list.flatMap((p, k) => connected.has(`${block.name}.${p.name}`) ? [] : [openPort(spots[k], output)]);
-  const name = outline !== "circle" ? { x: w / 2, y: h + 5 } : nameIsAbove(shape, ports) ? { x: w / 2, y: -16 } : { x: w / 2 + 6, y: h + 5, style: "text-anchor: start" };
+  const name = nameBeside(block, shape) ? { x: flipped ? w + 5 : -5, y: h / 2 - 5, style: `text-anchor: ${flipped ? "start" : "end"}` } :
+    outline !== "circle" ? { x: w / 2, y: h + 5 } : nameIsAbove(shape, ports) ? { x: w / 2, y: -16 } : { x: w / 2 + 6, y: h + 5, style: "text-anchor: start" };
   return svg("g", { class: ["block", wrong && "wrong", app.selection.has(block.name) && "selected"].filter(Boolean).join(" "),
       transform: `translate(${at.x} ${at.y})` },
     outlineOf(shape, flipped, { class: "halo" }),

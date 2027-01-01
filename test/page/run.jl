@@ -74,7 +74,7 @@ y = 300
 
 # Change the size of blocks of several shapes. Each entry has a name, a position, a type and settings.
 blocks = [
-    ("s", 60, 60, "Step", ""), ("sine", 60, 240, "Sine", ""), (
+    ("s", 60, 60, "Step", ""), ("sine", 60, 240, "Sine", ""), ("low", 220, 540, "Constant", "value = 300"), (
         "clock", 60, 420, "Clock", ""),
     ("e", 220, 60, "Sum", "signs = \"+-\""), ("k", 340, 60, "Gain", "k = 0.123456789"),
     ("x", 560, 60, "Integrator", ""), ("m", 720, 60, "Mux", "inputs = 3"),

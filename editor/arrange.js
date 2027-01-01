@@ -24,22 +24,22 @@ const snapWire = v => Math.round(v / 5) * 5;       // ports can lie at 5
 
 // Room for the name of a block. A port on that side leaves none, because wires have to reach it.
 function roomFor(block) {
-  const above = boxOf(block).nameAbove, side = above ? -1 : 1;
+  const { nameAbove: above, nameLeft: left, nameRight: right } = boxOf(block), side = above ? -1 : 1;
   const taken = allPorts(block).some(p => p.dy === side);
-  return { top: above && !taken ? NAME : 0, bottom: !above && !taken ? NAME : 0 };
+  return { left, right, top: above && !taken ? NAME : 0, bottom: !above && !taken && !left && !right ? NAME : 0 };
 }
 
 function describe(doc) {
   const known = new Set();
   const children = doc.blocks.map(block => {
-    const { x, y, w, h } = boxOf(block), { top, bottom } = roomFor(block);
+    const { x, y, w, h } = boxOf(block), { left, right, top, bottom } = roomFor(block);
     const ports = allPorts(block).map(p => {
       const id = (p.output ? "out:" : "in:") + p.path;
       known.add(id);
-      return { id, x: p.x - x, y: p.y - y + top, width: 0, height: 0,
+      return { id, x: p.x - x + left, y: p.y - y + top, width: 0, height: 0,
         layoutOptions: { "elk.port.side": p.dy > 0 ? "SOUTH" : p.dy < 0 ? "NORTH" : p.dx > 0 ? "EAST" : "WEST" } };
     });
-    return { id: block.name, width: w, height: h + top + bottom, ports, layoutOptions: { "elk.portConstraints": "FIXED_POS" } };
+    return { id: block.name, width: w + left + right, height: h + top + bottom, ports, layoutOptions: { "elk.portConstraints": "FIXED_POS" } };
   });
   const edges = doc.connections.flatMap(({ from, to }, index) => {
     const ends = ["out:" + from, "in:" + to];
@@ -78,7 +78,8 @@ const judge = doc => { const wires = wiresOf(doc); return { crossings: countCros
 // Returns how good the result is.
 function apply(doc, { children, edges }, left, top) {
   for (const { id, x, y } of children) {
-    Object.assign(place(id), { x: snap(left + x), y: snap(top + y + roomFor(findBlock(id)).top) });
+    const room = roomFor(findBlock(id));
+    Object.assign(place(id), { x: snap(left + x + room.left), y: snap(top + y + room.top) });
   }
   forgetPaths(doc);
   for (const { id, back, sections } of edges) {

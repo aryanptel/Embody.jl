@@ -7,9 +7,10 @@ const LANES = [0, 10, 20, 30, 40, 50];
 const inside = (a, b, low, high) => Math.max(a, b) > low && Math.min(a, b) < high;
 
 // Space to keep above and below a block, more on the side that has its name.
-const above = box => box.nameAbove ? 20 : 4, below = box => box.nameAbove ? 4 : 20;
+const beside = box => box.nameLeft || box.nameRight;
+const above = box => box.nameAbove ? 20 : 4, below = box => box.nameAbove || beside(box) ? 4 : 20;
 
-const crosses = (p, q, box) => inside(p.x, q.x, box.x - 4, box.x + box.w + 4) && inside(p.y, q.y, box.y - above(box), box.y + box.h + below(box));
+const crosses = (p, q, box) => inside(p.x, q.x, box.x - box.nameLeft - 4, box.x + box.w + box.nameRight + 4) && inside(p.y, q.y, box.y - above(box), box.y + box.h + below(box));
 
 function simplify(points) {
   const result = [];
@@ -51,7 +52,7 @@ export function route(from, to, boxes, others) {
   for (const b of boxes) {
     xs.add(b.x - 15).add(b.x + b.w + 15);
     // Two lanes on each side, so that wires going the same way need not overlap.
-    const top = b.y - (b.nameAbove ? 25 : 15), bottom = b.y + b.h + (b.nameAbove ? 15 : 25);
+    const top = b.y - (b.nameAbove ? 25 : 15), bottom = b.y + b.h + (b.nameAbove || beside(b) ? 15 : 25);
     ys.add(top).add(top - 10).add(bottom).add(bottom + 10);
   }
   // Lanes beside both ports, so that wires fanning out from one block need not overlap either.

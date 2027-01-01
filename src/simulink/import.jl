@@ -338,6 +338,8 @@ end
 
 # Simulink draws smaller blocks than the editor, so they get more room.
 const DRAWING_SCALE = 1.5
+# The editor can draw a constant at half its usual height. Simulink's own constants are 30 high.
+const LOW_IN_SIMULINK = 20
 function place_of(block, result)
     corners = numbers_in(get(block.settings, "Position", ""))
     length(corners) == 4 || (corners = [0, 0, 40, 40])
@@ -346,6 +348,10 @@ function place_of(block, result)
     at = if result.entry["type"] == "Subsystem"
         Dict{String, Any}("x" => on_grid(left), "y" => on_grid(top),
             "width" => max(40, on_grid(right - left)), "height" => max(40, on_grid(bottom - top)))
+    elseif result.entry["type"] == "Constant" && bottom - top <= LOW_IN_SIMULINK * DRAWING_SCALE
+        # Such constants often stand in a column, close together. Halves are rounded up, to keep their distances.
+        Dict{String, Any}("x" => on_grid((left + right) / 2 - 20),
+            "y" => 10 * round(Int, (top + bottom) / 20, RoundNearestTiesUp) - 10, "height" => 20)
     else
         height = max(40, 20 * max(length(result.inputs), length(result.outputs)))
         Dict{String, Any}("x" => on_grid((left + right) / 2 - 20), "y" => on_grid((top + bottom) / 2 - height / 2))

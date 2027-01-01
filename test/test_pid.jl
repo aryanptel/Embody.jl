@@ -55,9 +55,8 @@ end
             out = clamp(wanted, -1.5, 2)
             push!(expected, out)
             pushing = (wanted > 2 && difference > 0) || (wanted < -1.5 && difference < 0)
-            Ki == 0 ||
-                (integral += T * (method == "clamping" && pushing ? 0 : Ki * difference) +
-                             (method == "back-calculation" ? 4T * (out - wanted) : 0))
+            integral += T * (method == "clamping" && pushing ? 0 : Ki * difference) +
+                        (method == "back-calculation" ? 4T * (out - wanted) : 0)
             before = difference
         end
         @test [result["c.out"][findlast(<=(k * T + 1e-9), result.time)] for k in 0:49] ≈
@@ -104,6 +103,44 @@ end
         @test overshoot("back-calculation"; period) < overshoot("none"; period) / 2
         @test overshoot("clamping"; period) < overshoot("none"; period) / 2
     end
+end
+
+@testset "back-calculation without an integral gain" begin
+    # Only a tracking gain that was given keeps an integral, and only if there is a limit.
+    states(; settings...) = length(Embody.initial_continuous(PID(2; settings...)))
+    @test states(upper = 1, tracking = 4) == states(lower = -1, tracking = 4) == 1
+    @test states(tracking = 4) == states(upper = 1) == 0
+    @test all(method -> states(; upper = 1, tracking = 4, anti_windup = method) == 0, ("clamping", "none"))
+
+    # At the limit the integral goes to -1, which cancels the excess. It stays there until the reset at t = 4.
+    for solver in ("variable", "stiff")
+        pid = PID(2; upper = 1, tracking = 4, reset = "falling")
+        @test check_block(pid)
+        model = build(
+            ["e" => Step(time = 3, before = 1, after = 0.25), "r" => Step(time = 4, before = 1, after = 0), "c" => pid],
+            ["e.out" => "c.in", "r.out" => "c.reset"])
+        result = simulate(model; stop = 5, method = solver)
+        value(from, to) = result["c.out"][from .< result.time .< to]
+        @test all(==(1), value(0, 3))
+        @test all(out -> isapprox(out, -0.5; atol = 1e-4), value(3, 4))
+        @test all(out -> isapprox(out, 0.5; atol = 1e-9), value(4, 5))
+    end
+
+    # The integral does not move within the limits, which must not disturb trim and linearise.
+    # At the upper limit of 1 the steady integral is -3, as the error is 2.
+    for period in (0, 0.1), (upper, steady, integral) in ((10, 2, 0), (1, 1, -3))
+        loop = build(
+            ["r" => Constant(3), "e" => Sum("+-"), "c" => PID(2; upper, tracking = 4, period),
+                "p" => TransferFunction([1], [1, 1])],
+            ["r.out" => "e.in1", "p.out" => "e.in2", "e.out" => "c.in", "c.out" => "p.in"])
+        for point in (findop(loop, operspec(loop)), trim(loop))
+            @test point.converged && point["p.out"] ≈ steady
+            @test only(point.states["c"][period == 0 ? 1 : 2]) ≈ integral atol = 1e-6
+        end
+    end
+    open_loop = build(["u" => Inport(), "c" => PID(2; upper = 10, tracking = 4), "y" => Outport()], ["u.out" => "c.in", "c.out" => "y.in"])
+    system = linearise(open_loop)
+    @test only(system.C * ((1im * I - system.A) \ system.B) + system.D) ≈ 2
 end
 
 @testset "trim and linearise" begin

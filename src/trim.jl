@@ -309,6 +309,32 @@ only from `lower` to `upper`. Returns the numbers, and a list of what is still w
 function solve_point(
         compiled, time, free, wanted, start; steady, fixed = falses(length(start)),
         lower = fill(-Inf, length(start)), upper = fill(Inf, length(start)))
+    # Many values of an idle state can be steady. So first search with the ones it has, and then change them only as
+    # far as needed, such as for a controller at its limit.
+    idle = idle_numbers(compiled, length(start)) .& .!fixed .& (lower .<= start .<= upper)
+    if any(idle)
+        trial, problems = search_point(compiled, time, free, wanted, start,
+            steady .& .!idle[eachindex(steady)], fixed .| idle, lower, upper)
+        isempty(problems) && (start = trial)
+    end
+    return search_point(compiled, time, free, wanted, start, steady, fixed, lower, upper)
+end
+
+# Which numbers of a search are idle states.
+function idle_numbers(compiled, count)
+    idle = falses(count)
+    for runner in compiled.runners
+        isempty(runner.x) || (idle[parentindices(runner.x)[1][idle_states(runner.block)]] .= true)
+    end
+    from = length(compiled.x)
+    for runner in sampled_runners(compiled)
+        idle[from .+ idle_states(runner.block)] .= true
+        from += length(runner.z)
+    end
+    return idle
+end
+
+function search_point(compiled, time, free, wanted, start, steady, fixed, lower, upper)
     stateCount = length(compiled.x)
     steadyX, steadyZ = findall(steady[1:stateCount]), findall(steady[(stateCount + 1):end])
     trial = [fixed[k] ? start[k] : clamp(start[k], lower[k], upper[k])

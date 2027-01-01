@@ -269,6 +269,18 @@ Inputs: `in1`, `control`, `in2`. Outputs: `out`.
 | Threshold (`threshold`) | `0.5` | The first input is used while control is at least this |
 | Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
 
+### MultiportSwitch
+
+Passes on one of several inputs, chosen by number.
+
+Inputs: `control`, `in1`, `in2`, `in3`. Outputs: `out`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Number of inputs (`inputs`) | `3` | How many, without the one for the number |
+| Count from (`first`) | `1` | The number that chooses the first input. One of `1`, `0` |
+| Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
+
 ### Compare
 
 Compares two inputs, giving 1 or 0.
@@ -291,6 +303,12 @@ Inputs: `in1`, `in2`. Outputs: `out`.
 | Operator (`operator`) | `and` | How the inputs are combined. One of `and`, `or`, `not`, `xor`, `nand`, `nor` |
 | Number of inputs (`inputs`) | `2` | How many |
 
+### DFlipFlop
+
+Remembers whether its input was true when the clock signal rose.
+
+Inputs: `d`, `clock`, `not_clear`. Outputs: `q`, `not_q`.
+
 ## Dynamics
 
 ### Integrator
@@ -304,7 +322,7 @@ Inputs: `in`. Outputs: `out`.
 | Initial condition (`x0`) | `0.0` | Starting value, which also sets the signal size |
 | Lower limit (`lower`) | `-inf` | Lowest output, or -inf for none |
 | Upper limit (`upper`) | `inf` | Highest output, or inf for none |
-| Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. One of `none`, `rising`, `falling`, `either` |
+| Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. With level it stays there while the input is not 0. One of `none`, `rising`, `falling`, `either`, `level` |
 | Initial condition from (`start`) | `setting` | Or adds an input for it. One of `setting`, `input` |
 
 ### TransferFunction
@@ -406,7 +424,7 @@ Inputs: `in`. Outputs: `out`.
 | Method (`method`) | `forward` | How the area between samples is found. One of `forward`, `backward`, `trapezoidal` |
 | Lower limit (`lower`) | `-inf` | Lowest output, or -inf for none |
 | Upper limit (`upper`) | `inf` | Highest output, or inf for none |
-| Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. One of `none`, `rising`, `falling`, `either` |
+| Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. With level it stays there while the input is not 0. One of `none`, `rising`, `falling`, `either`, `level` |
 
 ### DiscreteTransferFunction
 

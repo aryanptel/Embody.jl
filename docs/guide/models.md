@@ -87,7 +87,8 @@ Common blocks, their connections, positions and subsystems are converted. Always
 | Continuous and discrete integrators, transfer functions, state space, delays | Converted. An inherited sample time (-1) is worked out as Simulink does |
 | Subsystems, `Goto` and `From`, `Mux`, `Demux`, `Selector`, scopes | Converted |
 | Expressions such as `Kp*[1 2 3]` and `Fcn` formulas | Translated. Functions such as `eye` or `zeros` are not |
-| Library blocks: PID Controller, Compare To Constant, Compare To Zero, S-R Flip-Flop, Sample and Hold | Converted. The last two become subsystems |
+| Library blocks: PID Controller, Compare To Constant, Compare To Zero, D Flip-Flop, S-R Flip-Flop, Sample and Hold | Converted. The last two become subsystems |
+| Multiport Switch | Converted, without your own list of numbers (**Specify indices**). A number without an input chooses the last one, where Simulink may stop with an error |
 | MATLAB Function and Interpreted MATLAB Function blocks | Converted if the code has only simple assignments, or if you name a Julia function for it, see [below](#matlab-functions) |
 | Manual Switch | A subsystem. Its constant `position` is 1 for the first input, and 0 for the second |
 | Simulation Pace | A constant 0. Tick **Real time** in the editor instead |

@@ -170,6 +170,11 @@ function form(block, { inputs, outputs }, room = 0) {
     case "Selector": return box([shorten(`u[${value(block, "indices").replace(/^\[|\]$/g, "")}]`, 20)]);
     case "Display": return displayForm(block, { inputs });
     case "ToWorkspace": return box([shorten(value(block, "variable"), 20)]);
+    case "MultiportSwitch": {
+      const first = Number(value(block, "first"));
+      return labelled([`${first}…${first + inputs.length - 2}`], true, false);
+    }
+    case "DFlipFlop": return labelled(["D"], true, true);
     case "Switch": return { ...box(), h: 60 };
     case "Derivative": return { ...box(), fraction: ["du", "dt"] };
     case "DiscreteIntegrator": {

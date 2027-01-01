@@ -42,6 +42,8 @@ const SIMULINK_DEFAULTS = Dict{String, Dict{String, String}}(
     "Relay" => Dict("OnSwitchValue" => "eps", "OffSwitchValue" => "eps",
         "OnOutputValue" => "1", "OffOutputValue" => "0"),
     "Switch" => Dict("Criteria" => "u2 >= Threshold", "Threshold" => "0"),
+    "MultiPortSwitch" => Dict("DataPortOrder" => "One-based contiguous", "Inputs" => "3",
+        "DataPortForDefault" => "Last data port", "AllowDiffInputSizes" => "off"),
     "RelationalOperator" => Dict("Operator" => ">="),
     "Logic" => Dict("Operator" => "AND", "Inputs" => "2"),
     "Integrator" => Dict("ExternalReset" => "none", "InitialConditionSource" => "internal",
@@ -446,6 +448,16 @@ function convert_switch(c)
     return formula(c, (a, b, d) -> "$b > $threshold ? $a : $d")
 end
 
+# A number without an input chooses the last one, which can be the additional one.
+function convert_multiport(c)
+    length(c.sizes) > 2 || throw(ArgumentError("it takes elements of a single input; use a Selector"))
+    first(c.sizes) == () || throw(ArgumentError("its first input is a vector"))
+    need(c, "DataPortOrder", "One-based contiguous", "Zero-based contiguous")
+    need(c, "AllowDiffInputSizes", "off")
+    first_number = is_set(c, "DataPortOrder", "Zero-based contiguous") ? "0" : "1"
+    return each_element(c, "MultiportSwitch"; inputs = length(c.sizes) - 1, first = first_number)
+end
+
 function convert_comparison(c)
     operator = text_of(c, "Operator")
     operator == "isNaN" && return formula(c, a -> "$a != $a")
@@ -474,7 +486,7 @@ function limits_of(c)
 end
 
 function check_integrator(c)
-    need(c, "ExternalReset", "none", "rising", "falling", "either")
+    need(c, "ExternalReset", INTEGRATOR_RESETS..., "level hold")
     need(c, "ShowSaturationPort", "off")
     need(c, "ShowStatePort", "off")
 end
@@ -485,7 +497,7 @@ function convert_integrator(c)
     from_input = is_set(c, "InitialConditionSource", "external")
     size = first(c.sizes)
     return entry("Integrator"; x0 = !from_input ? sized_setting(c, "InitialCondition") : size == () ? 0.0 : plain(zeros(size)),
-        start = from_input ? "input" : nothing, reset = text_of(c, "ExternalReset"), limits_of(c)...)
+        start = from_input ? "input" : nothing, reset = replace(text_of(c, "ExternalReset"), " hold" => ""), limits_of(c)...)
 end
 
 function convert_discrete_integrator(c)
@@ -604,6 +616,7 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
     "DeadZone" => c -> each_element(c, "DeadZone"; lower = setting(c, "LowerValue"), upper = setting(c, "UpperValue")),
     "Quantizer" => c -> each_element(c, "Quantiser"; interval = setting(c, "QuantizationInterval")),
     "Relay" => convert_relay,
+    "MultiPortSwitch" => convert_multiport,
     "Switch" => convert_switch,
     "RelationalOperator" => convert_comparison,
     "Logic" => convert_logic,

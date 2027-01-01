@@ -70,6 +70,8 @@ function many_blocks!(model)
             DiscreteStateSpace([0 1; -0.1 0.2], [0, 1], [1 0], 0, 0.05; x0 = [1, 2]),
         "slow" => RateLimiter(-0.5, Inf), "zone" => DeadZone(-0.1, 0.2; size = (3,)), "switch" =>
             Switch(0.7; size = (3,)),
+        "pick" => MultiportSwitch(2; first = 0, size = (3,)), "bit" => DFlipFlop(),
+        "level" => Integrator([1, 2, 3]; reset = "level", start = "input"),
         "compare" => Compare("<="), "logic" => Logic("nor"; inputs = 3), "not" =>
             Logic("not"),
         "table" => Lookup1D([0, 1, 2], [1, 0, 5]; outside = "extrapolate"), "table2" =>

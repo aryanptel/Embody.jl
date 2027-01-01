@@ -27,7 +27,7 @@ console.log("ready");                                   // Julia loads the packa
 await once(process.stdin, "data");
 await page.evaluate(() => window.dispatchEvent(new Event("focus")));       // as when going back to the window
 await item("Tank").waitFor();
-assert.equal(await page.locator("#library-list summary", { hasText: /^Water$/ }).count(), 1);
+assert.equal(await page.locator("#library-list summary", { hasText: /^WaterWaterBlocks$/ }).count(), 1);
 await item("Tank").click();
 await item("Valve").click();
 await page.waitForFunction(async () => {

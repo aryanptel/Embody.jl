@@ -221,6 +221,12 @@ function inTurn(action) {
   return turn;
 }
 
+export function showLibrary(types) {
+  app.library.clear();                      // blocks can also go, if their package failed to load
+  for (const type of types) app.library.set(type.name, type);
+  app.onLibrary();
+}
+
 // Also called when only the Julia workspace may have changed.
 export const check = () => inTurn(checkNow);
 async function checkNow() {
@@ -228,8 +234,7 @@ async function checkNow() {
   try {
     const answer = await ask("check", { block_types: app.library.size, ...(app.linked ? { drawing: app.drawing } : {}) });
     if (answer.library) {                   // a package with blocks was loaded in Julia
-      for (const type of answer.library) app.library.set(type.name, type);
-      app.onLibrary();
+      showLibrary(answer.library);
     }
     if (answer.document) { if (app.linked) adopt(answer); return; }
     if (app.linked && answer.drawing) { app.drawing = answer.drawing; app.behind = answer.behind; }

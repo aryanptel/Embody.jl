@@ -3,6 +3,7 @@
 using Embody
 
 function spring(damping)
+    
     model = Model("spring")
     add!(model, "force", Step(; time = 1, after = 4))
     add!(model, "mass", TransferFunction([1], [1, damping, 4]))

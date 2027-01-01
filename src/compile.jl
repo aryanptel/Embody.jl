@@ -196,6 +196,7 @@ end
 # A model prepared for simulation: docs/design/001-engine.md, section 3.
 struct CompiledModel
     runners::Vector{BlockRunner}      # in execution order
+    parts::Vector{BlockList{BlockRunner}}          # the same, before, between and after the loops
     loops::Vector{AlgebraicLoop}      # in the same order
     signals::Vector{Float64}          # every block output
     x::Vector{Float64}                # continuous states of all blocks
@@ -209,10 +210,10 @@ struct CompiledModel
     on::Vector{Bool}                  # conditions of all blocks, as last evaluated
     wasOn::Vector{Bool}              # the same, after the last event
     # The blocks that have something to do in each part of a step. Calling the others would take most of the time.
-    # Keep the runners out of tuples, as taking one out of a tuple copies it and is slow.
-    watchers::Vector{BlockRunner}     # blocks with conditions
+    # Otherwise, keep the runners out of tuples, as taking one out of a tuple copies it and is slow.
+    watchers::BlockList{BlockRunner}               # blocks with conditions
     limited::Vector{BlockRunner}      # those that may move a state to or past a limit
-    moving::Vector{BlockRunner}       # blocks with continuous states
+    moving::BlockList{BlockRunner}                 # blocks with continuous states
     sampled::Vector{BlockRunner}      # blocks that run at ticks
     accepting::Vector{BlockRunner}    # continuous blocks that remember completed steps
     turning::Vector{Float64}          # values whose turns matter, as last evaluated
@@ -332,10 +333,11 @@ function compile(model::Model; form = identity)
     accepting = filter(runners) do (; z, block, x, u, every)
         every == 0 && has_own_method(accept!, z, block, x, u, 0.0)
     end
+    starts, ends = [1; [last(loop.places) + 1 for loop in loops]], [[first(loop.places) - 1 for loop in loops]; length(runners)]
     return CompiledModel(
-        runners, solvers, signals, x, dx, clock, LastEvaluation(copy(x), NaN, false), slots,
+        runners, [BlockList(runners[from:to]) for (from, to) in zip(starts, ends)], solvers, signals, x, dx, clock, LastEvaluation(copy(x), NaN, false), slots,
         sort!(unique!(times)), base_s, multiples,
-        on, wasOn, watchers, limited, filter(runner -> !isempty(runner.x), runners),
+        on, wasOn, BlockList(watchers), limited, BlockList(filter(runner -> !isempty(runner.x), runners)),
         filter(runner -> runner.every > 0, runners), accepting, turning, turners,
         minimum(largest_step, model.blocks; init = Inf),
         minimum(usual_step, model.blocks; init = Inf),
@@ -359,22 +361,18 @@ end
 # if the last evaluation was the same. Only a run asks for that, where every change calls `forget_evaluation!`.
 function evaluate_outputs!(compiled::CompiledModel, x, t, mode = compiled.usualMode; hold = false, reuse = false)
     hold ? set_held_states!(compiled, x) : copyto!(compiled.x, x)
-    (; runners, loops, evaluated) = compiled
+    (; parts, loops, evaluated) = compiled
     reuse && mode === :step && evaluated.isValid && evaluated.time_s == t && isequal(evaluated.x, compiled.x) &&
         return nothing
     evaluated.isValid = false
     copyto!(evaluated.x, compiled.x)    # blocks that start now may change `compiled.x`
     evaluated.time_s = compiled.clock[] = t
     foreach(runner -> runner.block.gate.switched = false, compiled.controls)
-    next = 1
-    for loop in loops
-        foreach(k -> run_outputs!(runners[k], mode), next:(first(loop.places) - 1))
+    for (k, loop) in enumerate(loops)
+        run_list!(run_outputs!, parts[k], mode)
         solve_loop!(compiled, loop, mode)
-        next = last(loop.places) + 1
     end
-    for k in next:length(runners)
-        run_outputs!(runners[k], mode)
-    end
+    run_list!(run_outputs!, last(parts), mode)
     # Deciding about the gates is the same as a usual evaluation, unless one switched.
     evaluated.isValid = mode !== :follow && !any(runner -> runner.block.gate.switched, compiled.controls)
     return nothing
@@ -388,7 +386,7 @@ function evaluate_derivatives!(dx, compiled::CompiledModel, x, t; trying = false
     evaluate_outputs!(compiled, x, t; hold, reuse)
     trying && foreach(run_trial!, compiled.limited)
     fill!(compiled.dx, 0)
-    foreach(run_derivatives!, compiled.moving)
+    run_list!(run_derivatives!, compiled.moving)
     copyto!(dx, compiled.dx)
     return nothing
 end
@@ -454,16 +452,14 @@ end
 
 # All conditions, now. The model must have been evaluated.
 function current_conditions(compiled::CompiledModel, mode = compiled.usualMode)
-    for runner in compiled.watchers     # with `foreach`, each call would allocate memory for `mode`
-        run_conditions!(runner, mode)
-    end
+    run_list!(run_conditions!, compiled.watchers, mode)
     return compiled.on
 end
 
 # Tell blocks about conditions that changed. Returns whether any did.
 function run_events!(compiled::CompiledModel)
     compiled.on == compiled.wasOn && return false
-    foreach(run_events!, compiled.watchers)
+    foreach(run_events!, compiled.watchers.runners)
     forget_evaluation!(compiled)
     copyto!(compiled.wasOn, compiled.on)
     return true

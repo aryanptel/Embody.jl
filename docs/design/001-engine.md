@@ -122,7 +122,15 @@ sorted order, then `derivatives!` on each block with continuous states.
 **Only blocks with something to do.** Julia looks up the method for each block when it is called, which often takes
 longer than the block's own work. So `compile` makes lists of the blocks that matter in each part of a step: those with
 conditions, with continuous states, with samples, and with their own method of `accept!`, `trial_state!` or
-`hold_state!`. A loop over blocks must not take them out of tuples, as that copies a `BlockRunner` and is slow.
+`hold_state!`. An ordinary loop over blocks must not take them out of tuples, as that copies a `BlockRunner` and is slow.
+
+**Groups of blocks** (`src/groups.jl`). In a longer run, the lists that are called most often change to groups: for
+outputs, conditions and derivatives. A `BlockGroup` has the types of its blocks, up to 50, in its own type. So Julia
+compiles one function that calls them all, and looks up only that one. This happens after 20,000 passes through a list,
+because compiling took 0.5 s to 0.7 s for models with about 300 blocks. The results are exactly the same. Julia keeps
+the functions, so the next run of the same model does not compile them again. Julia 1.14 also stores them on disk. In a
+new session, the change then takes less than 0.1 s. Blocks in an algebraic loop are still called
+one by one.
 
 **No evaluation twice.** A run often needs the signals again at the same time and states: the last stage of a
 solver step is also where conditions are checked and signals are recorded. `evaluate_outputs!` then

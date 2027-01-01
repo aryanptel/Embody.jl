@@ -244,6 +244,18 @@ try
 finally
     close(session)
 end
+
+# The Package explorer, with small packages in a project of their own.
+include("../block_packages.jl")
+with_block_packages() do _
+    session, second = Embody.start_editor(), Embody.start_editor()
+    try
+        run(`node $(joinpath(@__DIR__, "explorer.mjs")) $(Embody.editor_url(session)) $(Embody.editor_url(second))`)
+    finally
+        close(session)
+        close(second)
+    end
+end
 println("The page of the editor works.")
 
 # Import a small Simulink® model whose variables have no values.

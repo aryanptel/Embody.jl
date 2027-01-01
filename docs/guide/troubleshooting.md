@@ -8,7 +8,7 @@ about. This table explains the most common ones.
 | input `in` is not connected | Every input needs a wire. Connect it to a `Constant` of 0 if you do not need it |
 | sizes differ | Set the same size on both blocks. Use `Mux` and `Demux` to join and split signals |
 | algebraic loop | The loop has no single solution, or it is in a controller that shall become C code. See [Algebraic loops](#algebraic-loops). Put a block that has memory in the loop, such as a `LowPassFilter` (of any type but fir), an `Integrator`, or in a sampled system a `UnitDelay` |
-| unknown block type `Tank` | The block comes from a package. Load it at the Julia prompt, and go back to the editor. See [Packages of blocks](blockPackages.md) |
+| unknown block type `Tank` | The block comes from a package. Load it with **Packages** in the block library, or at the Julia prompt. See [Packages of blocks](blockPackages.md) |
 | there is no variable named `K` | Add it to the model variables, or define it at the Julia prompt |
 | there is no file `engine.toml` in the folder … | See [Using a model in many places](models.md#using-a-model-in-many-places) |
 | A signal may be growing without limit | The model is unstable. Check the sign of each feedback first |

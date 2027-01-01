@@ -1,3 +1,8 @@
+using Pkg
+if dirname(Pkg.project().path) != @__DIR__
+    Pkg.activate(@__DIR__)
+end
+
 module BlockPackageTests
 
 # A package that adds blocks, loaded while the editor is open. It is the one that the guide explains.

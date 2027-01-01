@@ -45,6 +45,7 @@ struct BlockType
     settings::Vector{Setting}
     build::Any          # setting values, in order => block
     values::Function    # block => setting values, in order
+    package::Union{Nothing, String}      # where it comes from, or `nothing` for Embody and the prompt
 end
 
 const LIBRARY = BlockType[]
@@ -74,10 +75,29 @@ register_block!(Gain; category = "Maths", summary = "Multiplies by a constant",
 function register_block!(
         type::Type{<:AbstractBlock}; category, summary, settings = Setting[],
         build, values, name = string(nameof(type)))
-    any(t -> t.name == name, LIBRARY) && throw(ArgumentError(
-        "a block type named `$name` is already registered"))
-    push!(LIBRARY, BlockType(name, type, category, summary, settings, build, values))
+    k = findfirst(t -> t.name == name, LIBRARY)
+    if k !== nothing
+        other = LIBRARY[k].package
+        throw(ArgumentError("a block type named `$name` is already registered" *
+                            (other === nothing ? "" : ", by the package `$other`")))
+    end
+    package = home_package(type)
+    push!(LIBRARY, BlockType(name, type, category, summary, settings, build, values, package))
     return nothing
+end
+
+# The name of the package that a type of block comes from.
+function home_package(type)
+    home = Base.moduleroot(parentmodule(type))
+    home === @__MODULE__() && return nothing
+    id = Base.PkgId(home)
+    id.uuid === nothing && return nothing            # `Main`, or a file included there
+    # An extension is a module of its own. Julia makes its number from that of its package.
+    for other in Base.loaded_modules_array()
+        uuid = Base.PkgId(other).uuid
+        uuid !== nothing && Base.uuid5(uuid, id.name) == id.uuid && return string(nameof(other))
+    end
+    return id.name
 end
 
 function find_block_type(name)

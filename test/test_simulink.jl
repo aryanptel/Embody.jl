@@ -485,6 +485,31 @@ end
     # An open input gets 0, as in Simulink.
     model, report = import_small(block(1, "Gain"))
     @test model.names == ["Gain", "Gain_zero"] && occursin("not connected", only(report.notes).message)
+
+    # One constant serves all open inputs. It stands beside them, and not on top of another block.
+    function zeros_of(others...; mirror = "off")
+        sum = block(1, "Sum"; Inputs = "++++", Position = "[400, 100, 430, 160]", BlockMirror = mirror, inside = "<PortCounts in=\"4\" out=\"1\"/>")
+        model, report = import_small(sum, block(2, "Constant", "one"; Position = "[40, 100, 70, 130]"), line(2, "1#in:1"), others...)
+        path = tempname() * ".toml"
+        save_model(path, model)
+        @test count(startswith("Sum_zero"), model.names) == 1 && length(report.notes) == 3
+        @test simulate(model; stop = 1)["Sum.out"][end] == 1
+        file = Embody.TOML.parsefile(path)
+        @test [wire["to"] for wire in file["connections"] if wire["from"] == "Sum_zero.out"] == ["Sum.in2", "Sum.in3", "Sum.in4"]
+        return file["layout"]
+    end
+    places = zeros_of()
+    at, target = places["Sum_zero"], places["Sum"]
+    @test at["height"] == 20 && at["y"] + 10 == target["y"] + 50 && at["x"] == target["x"] - 80      # the middle one of the three
+    at, target = (places = zeros_of(; mirror = "on"); (places["Sum_zero"], places["Sum"]))
+    @test at["flipped"] && at["x"] == target["x"] + 80
+    path = tempname() * ".toml"
+    save_model(path, first(import_small(block(1, "Outport", "long_name"; Position = "[200, 100, 230, 114]"))))
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test places["long_name_zero"]["y"] == places["long_name"]["y"]             # so that the wire is straight
+    places = zeros_of(block(3, "Constant", "in the way"; Position = "[330, 115, 360, 145]"))
+    at, other = places["Sum_zero"], places["in_the_way"]
+    @test at["x"] + 40 <= other["x"] || at["y"] + 20 <= other["y"] || at["y"] >= other["y"] + 40
 end
 
 # The sample times that the importer works out, by the name of each block.

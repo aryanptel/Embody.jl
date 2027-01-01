@@ -234,6 +234,26 @@ end
 
 const TURN_SAMPLES = 9      # in a step, to look for turns
 
+# Whether all blocks say, for each of three parts of the step, that they are far from a turn. This needs fewer
+# evaluations than looking for one. The parts differ, so that a signal with a cycle as long as the step does not seem constant.
+function is_far_from_turn(run::VariableRun, values_at, from_s, to_s)
+    turners = run.compiled.turners
+    # Most blocks cannot tell, and then there is nothing to save.
+    all(((runner, _),) -> tells_turns(runner.block), turners) || return false
+    last_s, before = from_s, copy(values_at(from_s))
+    for share in (0.3, 0.65, 1.0)
+        t = share == 1 ? to_s : from_s + share * (to_s - from_s)
+        after = copy(values_at(t))
+        for (runner, range) in turners
+            a, b = view(before, range), view(after, range)
+            # The values of a block that does not run are constant.
+            a != b && may_turn(runner.block, a, b, t - last_s) && return false
+        end
+        last_s, before = t, after
+    end
+    return true
+end
+
 # The first time between two others where a watched value turns, or `nothing`. A turn counts only if it is
 # further than the tolerance from the values on both sides, so one at the end of a step does not.
 function find_turn(run::VariableRun, from_s, to_s)
@@ -241,6 +261,7 @@ function find_turn(run::VariableRun, from_s, to_s)
     values_at(t) = turning_values!(compiled, states_at(run, t), seen(run.window, t))
     times = range(from_s, to_s; length = TURN_SAMPLES)
     allunique(times) || return nothing
+    is_far_from_turn(run, values_at, from_s, to_s) && return nothing
     samples = reduce(hcat, copy(values_at(t)) for t in times)
     first_s = nothing
     for (i, row) in enumerate(eachrow(samples))

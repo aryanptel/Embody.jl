@@ -111,6 +111,17 @@ function turning_values!(values, block::RateLimiter, z, u, t)
         values[2k - 2 + j] = isinf(rate) ? 0.0 : u[1][k] - rate * (t - z[1])
     end
 end
+# Not while the input changes at less than half of both rates.
+tells_turns(::RateLimiter) = true
+function may_turn(block::RateLimiter, before, after, passed_s)
+    rates = (block.falling, block.rising)
+    j = findfirst(isfinite, rates)
+    j === nothing && return false
+    return any(1:prod(block.size)) do k
+        speed = (after[2k - 2 + j] - before[2k - 2 + j]) / passed_s + rates[j]
+        !(block.falling / 2 < speed < block.rising / 2)
+    end
+end
 
 function accept!(z, block::RateLimiter, x, u, t)
     for k in 1:prod(block.size)

@@ -16,7 +16,7 @@ import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, s
 import { thumbnail } from "./shapes.js";
 
 // Where Save writes: a file Julia opened, one chosen in this window, or nowhere yet.
-let file = null;           // { path } or { handle, name }
+let file = null;           // { path, text } or { handle, name, text }. The text is the last one read or saved
 let running = false;
 let paused = false, canContinue = false;
 let liveKeys = new Set();     // the keys that the running model listens to
@@ -275,12 +275,18 @@ onOpenEmpty((x, y) => openMenu(x, y, blockFinder(x, y), html("div", { class: "me
   menuItem("Auto arrange", autoArrange, { disabled: app.doc.blocks.length < 2, title: "Place the blocks and wires so that few wires cross" }),
   menuItem("Fit in the window", fit, { disabled: app.doc.blocks.length === 0 })));
 
+let arranging = false;
 const autoArrange = guard(async () => {
+  if (arranging) return;
   await finishTyping();
-  const crossings = await arrangeDiagram();
+  arranging = true;
+  toast("Arranging the diagram …", 6);
+  let crossings;
+  try { crossings = await arrangeDiagram(); } finally { arranging = false; }
   if (!crossings) return toast("The diagram changed while it was being arranged, so it was left as it is.");
   fit();
-  toast(`Arranged. Wire crossings: ${crossings.before} before, ${crossings.after} now. Undo brings the old places back.`, 6);
+  const { before, after, resized } = crossings;
+  toast(`Arranged. Wire crossings: ${before} before, ${after} now.${resized ? ` ${resized} ${resized === 1 ? "block has" : "blocks have"} a new size.` : ""} Undo brings the old diagram back.`, 6);
 });
 
 function group() {
@@ -291,8 +297,10 @@ function group() {
 // ---- Files ----
 
 const pickers = "showOpenFilePicker" in window;     // Edge and Chrome
-const fileTypes = { types: [{ description: "Embody model", accept: { "application/toml": [".toml"] } }] };
-const readable = { types: [{ description: "Embody and Simulink® models", accept: { "application/toml": [".toml"], "application/octet-stream": [".slx"] } }] };
+const toml = { description: "Embody model", accept: { "application/toml": [".toml"] } };
+const yaml = { description: "Embody model as YAML", accept: { "application/yaml": [".yaml", ".yml"] } };
+const readable = { types: [{ description: "Embody and Simulink® models", accept: { ...toml.accept, ...yaml.accept, "application/octet-stream": [".slx"] } }] };
+const isYaml = name => /\.ya?ml$/i.test(name ?? "");
 const mayDiscard = () => !wouldLose() || confirm("Discard the unsaved changes to this model?");
 
 function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false, modelPath = null) {
@@ -335,8 +343,8 @@ function goToBlock(name) {
 }
 
 async function openText(text, newFile) {
-  const { document: doc } = await call("parse", { text }), path = await findFile(newFile.name, text);
-  show(doc, newFile, path ? "file" : "unknown", false, path);
+  const { document: doc } = await call("parse", { text, name: newFile.name }), path = await findFile(newFile.name, text);
+  show(doc, { ...newFile, text }, path ? "file" : "unknown", false, path);
 }
 
 // The browser does not tell this page the folder of a file, so Julia looks for it.
@@ -364,42 +372,58 @@ async function finishTyping() {
 async function save() {
   await finishTyping();
   const state = snapshot();
+  let saved;
   if (file?.path) {
     try {
-      await call("save", { document: app.root });
+      saved = await call("save", { document: app.root });
     } catch (error) {
       if (error.status !== 409) throw error;
       if (!confirm("Another program has changed this file. Replace it with the model shown here?")) return;
-      await call("save", { document: app.root, overwrite: true });
+      saved = await call("save", { document: app.root, overwrite: true });
     }
-  } else if (file?.handle) await writeTo(file.handle);
+  } else if (file?.handle) saved = await writeTo(file.handle);
   else return saveAs();
+  file.text = saved.text;
   markSaved(state);
-  toast("Saved.", 1.5);
+  tellSaved(saved);
 }
 
-async function writeTo(handle) {
-  const { text } = await call("format", { document: app.root });
+// A comment in a YAML file goes with the part of the model that it belongs to.
+function tellSaved({ lost }) {
+  if (lost.length) toast(`Saved. These comments were left out, as what they belong to is no longer in the model: ${lost.join(" ")}`, 12);
+  else toast("Saved.", 1.5);
+}
+
+// The text for a file, with the comments of `earlier` texts in YAML.
+const format = (name, earlier) => call("format", { document: app.root, name, earlier: earlier.filter(Boolean) });
+const openedYaml = () => isYaml(file?.path ?? file?.name) ? file.text : null;
+
+// The file may have been changed by hand, so its comments are read again.
+async function writeTo(handle, more = null) {
+  const replaced = isYaml(handle.name) ? await (await handle.getFile()).text() : null;
+  const answer = await format(handle.name, [more, replaced]);
   const stream = await handle.createWritable();
-  await stream.write(text);
+  await stream.write(answer.text);
   await stream.close();
-  return text;
+  return answer;
 }
 
 async function saveAs() {
   await finishTyping();
-  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + ".toml";
+  const earlier = openedYaml(), isNowYaml = isYaml(file?.path ?? file?.name);
+  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + (isNowYaml ? ".yaml" : ".toml");
   if (pickers) {
-    const handle = await window.showSaveFilePicker({ suggestedName, ...fileTypes });
+    const handle = await window.showSaveFilePicker({ suggestedName, types: isNowYaml ? [yaml, toml] : [toml, yaml] });
     const state = snapshot();
-    const text = await writeTo(handle);
-    file = { handle, name: handle.name };
-    app.modelPath = await findFile(handle.name, text);
+    const isSame = file?.handle && await file.handle.isSameEntry(handle);
+    const saved = await writeTo(handle, isSame ? null : earlier);
+    file = { handle, name: handle.name, text: saved.text };
+    app.modelPath = await findFile(handle.name, saved.text);
     app.place = app.modelPath ? "file" : "unknown";
     markSaved(state);
-    toast("Saved.", 1.5);
+    tellSaved(saved);
   } else {
-    const { text } = await call("format", { document: app.root });
+    const { text } = await format(suggestedName, [earlier]);
     const link = html("a", { download: suggestedName, href: URL.createObjectURL(new Blob([text])) });
     link.click();
     URL.revokeObjectURL(link.href);
@@ -581,7 +605,7 @@ try {
     showLibrary(start.library);
     const linked = start.in_workspace;
     if (linked) app.drawing = start.drawing;
-    show(start.document ?? emptyDocument(), start.path ? { path: start.path } : null, undefined, linked);
+    show(start.document ?? emptyDocument(), start.path ? { path: start.path, text: start.text } : null, undefined, linked);
     if (start.unsaved) markSaved("");
     if (linked) watchWorkspace();
   }

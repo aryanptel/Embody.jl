@@ -6,7 +6,7 @@
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 Embody is a Model-Based Design tool for modelling dynamic systems and designing controllers, written in Julia. Systems can be
-constructed as block diagrams in the graphical user interface or through scripts. The models are saved as TOML files, which can be used
+constructed as block diagrams in the graphical user interface or through scripts. The models are saved as TOML or YAML files, which can be used
 directly for simulation. In addition, eMBoDy offers built-in functionality for finding steady-state operating points, linearising
 models, and tuning and optimising controller gains. The tool also offers C code generation for sampled controllers. The models can be
 integrated with a wide range of Julia packages for optimisation, control and analysis.
@@ -82,7 +82,8 @@ The window is arranged around the diagram:
 - **Block library.** The blocks are on the left. They are placed by dragging, or by a double-click on an empty place of the diagram and
   a search by name.
 - **Diagram.** A block dropped on a wire is inserted into it. The size of a block is changed by dragging a corner, and wires can be moved
-  by hand. **Auto arrange** places the blocks and wires so that few wires cross, and can be undone in one step.
+  by hand. **Auto arrange** places the blocks and wires so that few wires cross, changes the height of blocks where that makes wires
+  straight, and can be undone in one step.
 - **Properties.** The panel on the right shows the settings of the selected block, or the variables of the model.
 
 Results are shown in `Scope` blocks, as numbers in `Display` blocks, or with **Plot signals**, which lists every signal of the last run.

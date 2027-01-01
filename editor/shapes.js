@@ -6,7 +6,7 @@ import { app, controlPort, fullName, place, portsOf, settingValue, typeOf } from
 import { formatValue } from "./values.js";
 
 export const GRID = 10;
-const PORT_GAP = 20;
+export const PORT_GAP = 20;
 const SIZE_STEP = 20;
 const LOW = 20;            // height of a block made as low as it can be, for columns of many constants
 const BAR_GAP = 5;         // between the bar of a Mux or Demux and its outputs, which are on the grid
@@ -137,7 +137,7 @@ function form(block, { inputs, outputs }, room = 0) {
   };
   switch (block.type) {
     case "Subsystem": return { ...labelled([], true, true), control };
-    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.toml$/, ""), 20)], true, true), control };
+    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.(toml|ya?ml)$/, ""), 20)], true, true), control };
     case "Inport": case "Outport": return { outline: "pill", w: 40, h: 20, texts: [String(portNumber(block))] };
     case "Goto": case "From": {
       const tag = shorten(value(block, "tag"), 20);

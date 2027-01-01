@@ -121,6 +121,12 @@ be judged once the model is finished: unconnected inputs and algebraic loops tha
 To evaluate the model at a time `t`, the engine calls `outputs!` on each block in
 sorted order, then `derivatives!` on each block with continuous states.
 
+**No evaluation twice.** A run often needs the signals again at the same time and states: the last stage of a
+solver step is also where conditions are checked and signals are recorded. `evaluate_outputs!` then
+keeps what is in storage, if the caller allows that with `reuse`. So any code that changes something else that
+signals depend on, such as the state of a sampled block, must call `forget_evaluation!`. Trimming and linearising
+change storage directly, so they never reuse.
+
 **Algebraic loops** (`src/loops.jl`). The outputs that were taken as known are guessed. One pass through
 the loop computes them again, and Newton's method changes the guess until both agree.
 

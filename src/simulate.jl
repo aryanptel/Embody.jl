@@ -220,9 +220,10 @@ end
 # Evaluate the model and record it at time `t`. Just before a jump, blocks see an earlier time.
 function record!(simulation::Simulation, x, t, seenByBlocks = t)
     compiled = simulation.compiled
-    evaluate_outputs!(compiled, x, seenByBlocks)
+    evaluate_outputs!(compiled, x, seenByBlocks; reuse = true)
     keep_row!(simulation, t)
     foreach(runner -> run_accept!(runner, t), compiled.runners)
+    forget_evaluation!(compiled)
     keep_signals!(compiled)
 end
 
@@ -264,7 +265,9 @@ end
 
 # Whether to go on after a step to time `t`.
 function carry_on(simulation::Simulation, t)
-    simulation.afterStep() !== :stop && keep_pace!(simulation.live, t)
+    answer = simulation.afterStep()
+    forget_evaluation!(simulation.compiled)     # the function may have changed a block
+    return answer !== :stop && keep_pace!(simulation.live, t)
 end
 
 function start_of(from)

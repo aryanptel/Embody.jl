@@ -6,7 +6,8 @@ end
 module EventTests
 
 using Embody, Test
-using Embody: inports
+using Embody: inports, change_signal!, compile, conditions_changed!, run_events!, set_due!, start_states!,
+              update_states!
 
 function build(blocks, connections)
     model = Model("test")
@@ -497,6 +498,99 @@ end
           length(lines) == length(result.time) + 1
     @test parse.(Float64, split(lines[end], ",")) ≈ [1, 1, 1, 2]
     @test_throws "not a valid variable name" ToWorkspace("a b")
+end
+
+
+# A signal given by a function of time.
+struct OfTime <: AbstractBlock
+    f::Function
+end
+Embody.outports(::OfTime) = (Port(:out),)
+Embody.outputs!(y, block::OfTime, x, z, u, t) = (y[1][] = block.f(t); nothing)
+
+# A signal that depends on the time, which counts how often it is computed.
+struct Counted <: AbstractBlock
+    count::Base.RefValue{Int}
+end
+Embody.outports(::Counted) = (Port(:out),)
+Embody.outputs!(y, block::Counted, x, z, u, t) = (block.count[] += 1; y[1][] = sin(t); nothing)
+
+@testset "no evaluation is made twice" begin
+    counter = Counted(Ref(0))
+    evaluations(f) = (counter.count[] = 0; f(); counter.count[])
+
+    # An integrator and a sampled block, and perhaps a subsystem that is enabled by a signal of `level` from 0.55 s on.
+    function plant(level = nothing)
+        model = build(["c" => counter, "x" => Integrator(), "hold" => DiscreteIntegrator(1 // 10)],
+            ["c.out" => "x.in", "x.out" => "hold.in"])
+        level === nothing && return model
+        inner = build(["u" => Inport(), "x" => Integrator(), "y" => Outport()], ["u.out" => "x.in", "x.out" => "y.in"])
+        add!(model, "on", Step(; time = 0.55, after = level))
+        add!(model, "s", inner; runs = "enabled")
+        connect!(model, "c.out" => "s.u")
+        connect!(model, "on.out" => "s.enable")
+        return model
+    end
+    run(model; options...) = evaluations(() -> simulate(model; stop = 1, options...))
+
+    # In each step: the derivative, the values just before the sample, and those at the sample.
+    short, long = (run(plant(); method = "euler", step = 1 // 10, stop) for stop in (1, 2))
+    @test long - short == 3 * 10
+    # A gate that stays as it is needs nothing more.
+    short, long = (run(plant(0); method = "euler", step = 1 // 10, stop) for stop in (1, 2))
+    @test long - short == 3 * 10
+    # A solver that chooses its steps never asks twice for the same time and states. Only at a sample is
+    # the model evaluated again: when sampled blocks run, and then for the derivative.
+    times = Float64[]
+    watched = build(["c" => OfTime(t -> (push!(times, t); sin(t))), "x" => Integrator(), "hold" => DiscreteIntegrator(1 // 10)],
+        ["c.out" => "x.in", "x.out" => "hold.in"])
+    simulate(watched; stop = 1, maxstep = 0.02)
+    for sample in 0.1:0.1:0.9
+        @test count(==(sample), times) == 2
+    end
+    # The last stage of each step, which is also recorded, and the one before it at the same time.
+    @test maximum(t -> count(==(t), times), filter(t -> t > 0, unique(times))) == 2
+
+    # Any change leads to a new evaluation.
+    compiled = compile(plant())
+    x = copy(compiled.x)
+    again() = evaluations(() -> conditions_changed!(compiled, x, 0.25))
+    @test again() == 1
+    @test again() == 0
+    x[1] = 3
+    @test (again(), again()) == (1, 0)
+    @test evaluations(() -> conditions_changed!(compiled, x, 0.5)) == 1
+    @test again() == 1
+    for change! in (() -> set_due!(compiled, 0), () -> set_due!(compiled, nothing), () -> update_states!(compiled),
+        () -> change_signal!(compiled, compiled.slots["c.out"], [5.0]; replace = true))
+        change!()
+        @test (again(), again()) == (1, 0)
+    end
+    @test compiled.signals[compiled.slots["c.out"].range] == [5.0]
+
+    # Deciding about the gates counts as an evaluation, unless one switches.
+    compiled = compile(plant(1))
+    set_due!(compiled, 0)
+    start_states!(compiled, 0.0)
+    x = copy(compiled.x)
+    decide(t) = evaluations(() -> conditions_changed!(compiled, x, t, :decide))
+    usual(t) = evaluations(() -> conditions_changed!(compiled, x, t))
+    @test (decide(0.0), usual(0.0)) == (1, 0)
+    @test (decide(0.6), usual(0.6)) == (1, 1)       # switches on
+    @test (decide(0.7), usual(0.7)) == (1, 0)
+
+    # An event may change more than `x`.
+    counter.count[] = 0
+    decide(0.8)
+    @test run_events!(compiled) && usual(0.8) == 1
+    decide(0.8)
+    @test !run_events!(compiled) && usual(0.8) == 0
+
+    # So may the function that is called after each step.
+    gain = [2.0]
+    changing = build(["c" => OfTime(t -> gain[1]), "x" => Integrator()], ["c.out" => "x.in"])
+    result = simulate(changing; stop = 1, method = "euler", step = 1 // 2, after_step = () -> (gain[1] = 4.0; nothing))
+    @test result["x.out"][end] == 2 * 0.5 + 4 * 0.5
 end
 
 end

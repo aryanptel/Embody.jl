@@ -38,7 +38,7 @@ function VariableRun(
     (; compiled, start, stop) = simulation
     window = TimeWindow(start, prevfloat(first(segment_ends(simulation))))
     rate!(dx, x, parameters, t) = evaluate_derivatives!(
-        dx, compiled, x, seen(window, t); trying = true, hold = true)
+        dx, compiled, x, seen(window, t); trying = true, hold = true, reuse = true)
     no_rate!(dx, x, parameters, t) = (fill!(dx, 0); nothing)
 
     hasStates = !isempty(compiled.x)
@@ -110,7 +110,10 @@ function is_apart(t, others)
 end
 
 states(run::VariableRun) = run.hasStates ? run.solver.u : run.compiled.x
-states_at(run::VariableRun, t) = run.hasStates ? run.solver(run.between, t) : run.compiled.x
+# At the end of the step, interpolation would give almost the same, but the model was evaluated for exactly these.
+function states_at(run::VariableRun, t)
+    !run.hasStates || t == run.solver.t ? states(run) : run.solver(run.between, t)
+end
 
 # Whether a condition has changed at time `t`, and nothing has been done about it yet.
 function changed_at(run::VariableRun, x, t)

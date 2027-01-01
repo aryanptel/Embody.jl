@@ -4,7 +4,7 @@ environment_id = "33b00003-9b64-4d13-a48c-3241dd56351c"
 environment_name = "Embody"
 julia_version = "1.14.0-rc2"
 manifest_format = "2.2"
-project_hash = "0447229cace49f269e1008d5ca336653fdda61f8"
+project_hash = "1485626b6ee6da8f1e6c7c93639d88e506e31075"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "00374eeeb7065e0d08fbc44a813d41ed109a4ffa"
@@ -700,7 +700,7 @@ version = "1.7.1"
     edition = "1.13"
 
 [[deps.Embody]]
-deps = ["EzXML", "GLFW", "Geodesy", "HTTP", "ISAtmosphere", "JSON", "LinearAlgebra", "NonlinearSolveFirstOrder", "OrdinaryDiffEqRosenbrock", "OrdinaryDiffEqTsit5", "PrecompileTools", "Random", "RecipesBase", "SciMLBase", "Sockets", "StableRNGs", "TOML", "ZipFile"]
+deps = ["EzXML", "GLFW", "Geodesy", "HTTP", "ISAtmosphere", "JSON", "LinearAlgebra", "NonlinearSolveFirstOrder", "OrdinaryDiffEqRosenbrock", "OrdinaryDiffEqTsit5", "PrecompileTools", "REPL", "Random", "RecipesBase", "SciMLBase", "Sockets", "StableRNGs", "TOML", "ZipFile"]
 path = "."
 uuid = "33b00003-9b64-4d13-a48c-3241dd56351c"
 version = "0.1.0"

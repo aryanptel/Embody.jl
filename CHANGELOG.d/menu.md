@@ -1,0 +1,1 @@
+- `menu()` shows a menu in the terminal that runs the example scripts, starts the editor, and opens the website with the documentation

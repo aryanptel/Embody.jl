@@ -407,6 +407,14 @@ end
     @test saved["layout"]["Set_point"]["x"] < saved["layout"]["b_1st_gain"]["x"]
     @test simulate(path; stop = 1, parameters = (Kp = 1,))["b_1st_gain_2.out"][end] == 2
 
+    # Low constants in a column stay low, and do not overlap.
+    low(k, top) = block(k, "Constant", "c$k"; Position = "[125, $top, 175, $(top + 16)]")
+    model, _ = import_small(low(1, 42), low(2, 62), low(3, 87), block(4, "Constant", "c4"; Position = "[125, 120, 155, 150]"))
+    save_model(path, model)
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test [places["c$k"]["height"] for k in 1:3] == [20, 20, 20] && !haskey(places["c4"], "height")
+    @test [places["c$k"]["y"] for k in 1:3] == [70, 100, 130]
+
     # All missing variables are named at once, with a block that uses each.
     err = try import_small(block(1, "Constant", "a"; Value = "A1"), block(2, "Constant", "b"; Value = "B1")) catch e e end
     @test err isa ArgumentError && occursin("`A1`, used by block `a`", err.msg) && occursin("`B1`", err.msg)

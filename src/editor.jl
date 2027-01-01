@@ -149,6 +149,11 @@ function open_window(url)
         catch
         end
     end
+    return open_in_browser(url)
+end
+
+# Open a page in the default browser, and say whether that worked.
+function open_in_browser(url)
     command = Sys.iswindows() ? `rundll32 url.dll,FileProtocolHandler $url` :
               Sys.isapple() ? `open $url` : `xdg-open $url`
     try

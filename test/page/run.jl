@@ -154,6 +154,24 @@ finally
     close(session)
 end
 
+# Scopes with one plot or several.
+model = Model("plots")
+foreach(k -> add!(model, "s$k", Sine(frequency = k)), 1:12)
+add!(model, "few", Scope(4))
+add!(model, "many", Scope(12))
+for k in 1:12
+    k <= 4 && connect!(model, "s$k.out" => "few.in$k")
+    connect!(model, "s$k.out" => "many.in$k")
+end
+path = joinpath(mktempdir(), "plots.toml")
+save_model(path, model)
+session = Embody.start_editor(path)
+try
+    run(`node $(joinpath(@__DIR__, "plots.mjs")) $(Embody.editor_url(session)) $path`)
+finally
+    close(session)
+end
+
 # Open a model that uses another file, from the file window of the browser.
 examples = joinpath(pkgdir(Embody), "examples")
 mktempdir() do folder

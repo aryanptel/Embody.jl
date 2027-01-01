@@ -1,0 +1,2 @@
+- **One plot** or **Separate plots**, chosen in the window of a `Scope`, is saved with the model. Before, it only counted until the window was closed
+- With separate plots, the window of a scope or of **Plot signals** gets higher, so that all plots can be seen. If there is no room, they stand in several columns

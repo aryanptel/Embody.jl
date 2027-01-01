@@ -111,7 +111,8 @@ There are three ways to look at signals:
 
 - A **`Scope`** block belongs to the diagram and shows the signals connected to it. Drag each wire onto the scope: it adds an input when
   all are taken, and takes on the size of the signal. In its settings, **Plots** puts the signals in one plot or each in its own,
-  and **Labels** names them, as in `target, speed`.
+  and **Labels** names them, as in `target, speed`. You can also choose **One plot** or **Separate plots** in the window of the scope. Both
+  are the same setting, which is saved with the model.
 - A **`Display`** block shows the present value as a number, on the block itself, and after a run the last one. It takes on the size of the
   signal when you drag a wire onto it. In its settings, **Unit** adds a text such as `Hz` beside the number. The number is grey once the model has changed since the run.
 - **Plot signals** above the diagram lists every signal of the last run. Choose the ones you want to see. A model needs no scopes at all for
@@ -127,6 +128,7 @@ The windows of scopes and of **Plot signals** have the same tools:
 | Zoom in | Drag sideways for a time range, up or down for a range of values, or diagonally for both. The mouse wheel zooms in time |
 | Move, show everything | Right-drag, double-click |
 | Hide a line | Click its name |
+| Give each signal a plot | Choose **Separate plots**. The window gets higher to show them all. If there is still no room, the plots stand in several columns |
 | Read values and times exactly | **Cursors**: drag the two lines, or type their times |
 | Measure | **Measure**: minimum, maximum, mean, RMS, standard deviation, peak to peak, rise time, settling time and overshoot, of what is on screen or between the cursors |
 | See frequencies | **Spectrum**, of the same part. The average, at 0 Hz, is left out. **dB** makes both axes logarithmic, to show weak frequencies beside strong ones, down to 120 dB below the highest peak. 0 dB is an amplitude of 1 |

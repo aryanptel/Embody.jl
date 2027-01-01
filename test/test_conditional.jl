@@ -187,6 +187,9 @@ end
     connect_all!(model, "z.out" => "not.in1", "not.out" => "z.in", "z.out" => "s.trigger")
     @test simulate(model; stop = 1)["s.y"][end] == 15
     @test simulate(model; stop = 1, step = 0.05)["s.y"][end] == 15
+    # Only such blocks are looked at after each step, not the one that is sampled by time.
+    compiled = Embody.compile(model)
+    @test compiled.names[map(runner -> runner in compiled.triggered, compiled.runners)] == ["s/z"]
     # On from the start is not an edge.
     model = with_control(count, Constant(1), Constant(1); port = "trigger", runs = "either")
     @test simulate(model; stop = 1)["s.y"][end] == 0

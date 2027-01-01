@@ -184,7 +184,7 @@ limitations:
   and the error message names the blocks in it.
 - The `tune` function evaluates stability and margins at one operating point, and does not support models with several sample times.
 - C code generation is supported for sampled controllers only.
-- The import of Simulink® models covers common blocks. Masks, S-functions, Stateflow and Simscape are not converted.
+- The import of Simulink® models covers common blocks and simple Stateflow charts. Masks, S-functions and Simscape are not converted.
 - The automated tests run on Windows and Linux, but not on macOS. They cover only a small part of the editor's user interface.
 - Embody is intended for research, teaching and early design. It is not certified for the development of flight software, and its results
   should be verified before use.

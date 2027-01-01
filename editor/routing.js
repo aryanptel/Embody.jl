@@ -132,6 +132,10 @@ export function countCrossings(wires) {
   return found.size;
 }
 
+// How many times a piece of a wire runs over a block or its name.
+export const countHits = (wires, boxes) => wires.reduce((sum, { points, start, end }) => sum + segments(points).reduce(
+  (count, [p, q]) => count + boxes.filter(box => crosses(p, q, box) && !atItsPort(p, q, box, start, end)).length, 0), 0);
+
 // ---- Paths placed by hand ----
 
 // A wire that was dragged keeps its `bends`: where its pieces between the first and the last lie,

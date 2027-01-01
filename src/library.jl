@@ -135,9 +135,9 @@ function limit_settings()
         Setting("upper", :number, Inf, "Highest output, or inf for none";
             label = "Upper limit"))
 end
-function reset_setting()
-    choice("reset", "none", RESETS,
-        "Adds an input that restarts from the initial condition", "Reset when input is")
+function reset_setting(options = RESETS)
+    choice("reset", "none", options, "Adds an input that restarts from the initial condition" *
+        ("level" in options ? ". With level it stays there while the input is not 0" : ""), "Reset when input is")
 end
 count_setting(name, label) = Setting(name, :parts, 2, "How many"; label)
 whole(value) = value isa Integer ? value : throw(ArgumentError("expected a whole number"))
@@ -207,7 +207,7 @@ register_block!(Integrator; category = "Dynamics", summary = "Adds up its input 
     settings = [
         Setting("x0", :number, 0.0, "Starting value, which also sets the signal size";
             label = "Initial condition"),
-        limit_settings()..., reset_setting(),
+        limit_settings()..., reset_setting(INTEGRATOR_RESETS),
         choice("start", "setting", STARTS, "Or adds an input for it", "Initial condition from")],
     build = (x0, lower, upper, reset, start) -> Integrator(x0; lower, upper, reset, start),
     values = block -> (block.x0, block.lower, block.upper, string(block.reset), block.start))
@@ -501,7 +501,7 @@ register_block!(
             label = "Initial condition"),
         choice("method", "forward", METHODS,
             "How the area between samples is found", "Method"),
-        limit_settings()..., reset_setting()],
+        limit_settings()..., reset_setting(INTEGRATOR_RESETS)],
     build = (period, x0, method, lower, upper, reset) -> DiscreteIntegrator(
         period; x0, method, lower, upper, reset),
     values = block -> (
@@ -582,6 +582,15 @@ register_block!(Switch; category = "Limits and logic",
     build = (threshold, size) -> Switch(threshold; size), values = block -> (
         block.threshold, block.size))
 
+register_block!(MultiportSwitch; category = "Limits and logic",
+    summary = "Passes on one of several inputs, chosen by number",
+    settings = [
+        Setting("inputs", :parts, 3, "How many, without the one for the number"; label = "Number of inputs"),
+        choice("first", "1", ["1", "0"], "The number that chooses the first input", "Count from"),
+        size_setting()],
+    build = (inputs, first, size) -> MultiportSwitch(whole(inputs); first = parse(Int, first), size),
+    values = block -> (length(inports(block)) - 1, string(block.first), block.size))
+
 register_block!(
     Compare; category = "Limits and logic", summary = "Compares two inputs, giving 1 or 0",
     settings = [
@@ -599,6 +608,10 @@ register_block!(Logic; category = "Limits and logic",
     build = (operator, inputs) -> Logic(operator; inputs = whole(inputs)),
     values = block -> (
         string(block.operator), block.operator === :not ? 2 : length(inports(block))))
+
+register_block!(DFlipFlop; category = "Limits and logic",
+    summary = "Remembers whether its input was true when the clock signal rose",
+    settings = [], build = () -> DFlipFlop(), values = block -> ())
 
 function outside_setting()
     choice("outside", "hold", OUTSIDE,

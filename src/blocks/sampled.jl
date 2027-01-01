@@ -58,7 +58,7 @@ Adds up its input every `period` seconds, starting from `x0`. Each sample adds t
 under the input since the last one, taking the input as its value at the last sample
 (`"forward"`), at this one (`"backward"`), or the average (`"trapezoidal"`).
 
-`lower`, `upper` and `reset` work as in [`Integrator`](@ref), checked at each sample.
+`lower`, `upper` and `reset` work as in [`Integrator`](@ref), checked at each sample. With `reset = "level"` the first sample after the reset still gives `x0`.
 
 Ports: input `in` and output `out`, both the size of `x0`, and the scalar input
 `reset` if used.
@@ -84,7 +84,7 @@ struct DiscreteIntegrator{V} <: AbstractBlock
         before, now = method == "forward" ? (T, 0.0) :
                       method == "backward" ? (0.0, T) : (T / 2, T / 2)
         return new{typeof(value)}(
-            rate, value, before, now, method, lower, upper, check_reset(reset))
+            rate, value, before, now, method, lower, upper, check_reset(reset, INTEGRATOR_RESETS))
     end
 end
 
@@ -98,16 +98,16 @@ function feedthrough(block::DiscreteIntegrator)
     (block.now != 0, map(_ -> true, reset_ports(block))...)
 end
 sample_time(block::DiscreteIntegrator) = block.rate
-# State: the total so far, then whether the reset signal was positive (-1 if unknown).
+# State: the total so far, then whether the reset signal was on (-1 if unknown).
 main_states(block::DiscreteIntegrator) = length(block.x0)       # the last one is for the reset
 function initial_discrete(block::DiscreteIntegrator)
     [vec(collect(Float64, block.x0 isa Real ? [block.x0] : block.x0)); -1.0]
 end
 
 function output_element(block::DiscreteIntegrator, z, u, k)
-    positive = has_reset(block) && u[2][] > 0
-    restarting = has_reset(block) && z[end] >= 0 && positive != (z[end] > 0) &&
-                 resets(block, positive)
+    on = has_reset(block) && reset_is_on(block, u[2][])
+    restarting = resets_by_level(block) ? on || z[end] > 0 :
+                 has_reset(block) && z[end] >= 0 && on != (z[end] > 0) && resets(block, on)
     restarting && return float(block.x0[k])
     total = block.now == 0 ? z[k] : z[k] + block.now * u[1][k]
     return clamp(total, block.lower, block.upper)
@@ -124,7 +124,7 @@ function update!(znext, block::DiscreteIntegrator, x, z, u, t)
     for k in 1:length(block.x0)
         znext[k] = clamp(output_element(block, z, u, k) + block.before * u[1][k], block.lower, block.upper)
     end
-    znext[end] = has_reset(block) && u[2][] > 0
+    znext[end] = has_reset(block) && reset_is_on(block, u[2][])
     return nothing
 end
 

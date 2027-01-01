@@ -186,7 +186,7 @@ is_left_out(block::SimulinkBlock) = block.type == "Terminator" || get(block.sett
 
 const INPUTS_IF_NOT_GIVEN = Dict("Inport" => 0, "Constant" => 0, "Ground" => 0, "Step" => 0, "Sin" => 0,
     "Clock" => 0, "SignalGenerator" => 0, "DiscretePulseGenerator" => 0, "From" => 0,
-    "Sum" => 2, "Product" => 2, "Logic" => 2, "RelationalOperator" => 2, "Switch" => 3,
+    "Sum" => 2, "Product" => 2, "Logic" => 2, "RelationalOperator" => 2, "Switch" => 3, "MultiPortSwitch" => 4,
     "Lookup_n-D" => 2, "Mux" => 4, "ManualSwitch" => 2)
 
 """

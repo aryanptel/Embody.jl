@@ -149,6 +149,20 @@ end
     end
 end
 
+@testset "switches, flip-flops and level resets give the same results as Simulink, from $file" for file in ("switches.slx", "switches_r2014b.slx")
+    model, report = import_simulink(joinpath(FOLDER, file), nothing)
+    @test only(report.notes).block == "level trapezoidal" && occursin("first output", only(report.notes).message)
+    out = simulate(model; stop = 5, reltol = 1e-8, abstol = 1e-9, maxstep = 0.001)
+    found = differences(model, out, read_reference("switches.csv")...)
+    @test length(found) == 38
+    for (signal, difference) in found
+        # Its first step makes a difference until the first reset.
+        limit = signal == "level_trapezoidal.out" ? 0.02 : 2e-3
+        difference < limit || @info "different from Simulink" signal difference
+        @test difference < limit
+    end
+end
+
 @testset "code of MATLAB functions" begin
     formula(code, sizes...) = Embody.function_formula(code, collect(Embody.Dims, sizes))["expression"]
     body(text, sizes...) = formula("function y = f(u)\n$text", sizes...)
@@ -418,7 +432,8 @@ end
     for (type, settings, why) in (
         ("ZeroOrderHold", (; SampleTime = "[1 0.1]"), "offset"),
         ("DiscreteIntegrator", (; SampleTime = "0.1", InitialConditionSource = "external"), "InitialConditionSource"),
-        ("Integrator", (; ExternalReset = "level"), "ExternalReset"),
+        ("DiscreteIntegrator", (; SampleTime = "0.1", ExternalReset = "sampled level"), "ExternalReset"),
+        ("MultiPortSwitch", (; DataPortOrder = "Specify indices"), "DataPortOrder"),
         ("Math", (; Operator = "conj"), "conj"), ("Reference", (; SourceBlock = "simulink/PID"), "simulink/PID"),
         ("DiscretePulseGenerator", (; PulseType = "Time based", PhaseDelay = "1"), "phase delay"))
         refused = last(import_small(block(1, type; settings...))).notes

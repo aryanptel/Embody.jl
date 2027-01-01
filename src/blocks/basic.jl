@@ -80,10 +80,11 @@ The output stays between `lower` and `upper`, and leaves a limit as soon as the 
 changes sign, so there is no windup.
 
 `reset` adds an input that sets the output back to `x0`: when it `"rising"` becomes
-positive, `"falling"` stops being positive, or `"either"`.
+positive, `"falling"` stops being positive, or `"either"`. With `"level"` the output stays at `x0`
+as long as that input is not 0.
 
 With `start = "input"` the starting value comes from an extra input `x0`, at the start of the run and at each
-reset. The setting `x0` then only gives the size.
+reset. With `reset = "level"` the output follows it during the whole reset. The setting `x0` then only gives the size.
 
 Ports: input `in` and output `out`, both the size of `x0`, and if used the scalar input
 `reset` and the input `x0`.
@@ -100,7 +101,7 @@ struct Integrator{V} <: AbstractBlock
         converted = parameter(x0)
         start in STARTS || throw(ArgumentError("`start` must be one of $(quoted_list(STARTS)); got `$start`"))
         check_limits(start == "input" ? clamp.(converted, lower, upper) : converted, lower, upper)
-        return new{typeof(converted)}(converted, lower, upper, check_reset(reset), start)
+        return new{typeof(converted)}(converted, lower, upper, check_reset(reset, INTEGRATOR_RESETS), start)
     end
 end
 
@@ -113,9 +114,10 @@ end
 
 const STARTS = ["setting", "input"]
 const RESETS = ["none", "rising", "falling", "either"]
-function check_reset(reset)
-    string(reset) in RESETS ? Symbol(reset) :
-    throw(ArgumentError("`reset` must be one of $(quoted_list(RESETS)); got `$reset`"))
+const INTEGRATOR_RESETS = [RESETS; "level"]
+function check_reset(reset, allowed = RESETS)
+    string(reset) in allowed ? Symbol(reset) :
+    throw(ArgumentError("`reset` must be one of $(quoted_list(allowed)); got `$reset`"))
 end
 
 function limit_state!(x, block::Integrator)
@@ -123,9 +125,12 @@ function limit_state!(x, block::Integrator)
 end
 has_limits(block::Integrator) = isfinite(block.lower) || isfinite(block.upper)
 has_reset(block) = block.reset !== :none
-# Whether a reset signal that has just become positive, or stopped, causes a reset.
-function resets(block, positive)
-    block.reset === :either || block.reset === (positive ? :rising : :falling)
+# Whether the reset signal is on: positive, or not 0 for `level`.
+resets_by_level(block) = block.reset === :level
+reset_is_on(block, value) = resets_by_level(block) ? value != 0 : value > 0
+# Whether a reset signal that has just been switched on, or off, causes a reset.
+function resets(block, on)
+    block.reset in (:either, :level) || block.reset === (on ? :rising : :falling)
 end
 
 reset_ports(block) = has_reset(block) ? (Port(:reset),) : ()
@@ -135,8 +140,11 @@ function inports(block::Integrator)
         (starts_from_input(block) ? (Port(:x0; size = size(block.x0)),) : ())...)
 end
 outports(block::Integrator) = (Port(:out; size = size(block.x0)),)
-# The starting value must be known when the block starts.
-feedthrough(block::Integrator) = map(port -> port.name === :x0, inports(block))
+# The starting value must be known when the block starts. During a level reset the output follows it.
+follows_input(block::Integrator) = starts_from_input(block) && resets_by_level(block)
+function feedthrough(block::Integrator)
+    map(port -> port.name === :x0 || port.name === :reset && follows_input(block), inports(block))
+end
 initial_continuous(block::Integrator) = [value for value in vec(collect(block.x0))]
 
 # With a starting value from an input, the discrete state says whether the state is from an operating point, and so stays.
@@ -159,13 +167,14 @@ function restart!(x, block::Integrator, u)
 end
 
 function outputs!(y, block::Integrator, x, z, u, t)
-    (
-        has_limits(block) ? map!(value -> clamp(value, block.lower, block.upper), y[1], x) :
-        copyto!(y[1], x);
-        nothing)
+    values = follows_input(block) && reset_is_on(block, u[2][]) ? u[end] : x
+    has_limits(block) ? map!(value -> clamp(value, block.lower, block.upper), y[1], values) :
+    copyto!(y[1], values)
+    return nothing
 end
 
 function derivatives!(dx, block::Integrator, x, z, u, t)
+    resets_by_level(block) && reset_is_on(block, u[2][]) && return (fill!(dx, 0); nothing)
     copyto!(dx, u[1])
     has_limits(block) || return nothing
     for k in eachindex(x)
@@ -212,7 +221,7 @@ function conditions!(on, block::Integrator, x, z, u, t)
             held(block, x[k], u[1][k])
         end
     end
-    has_reset(block) && (on[end] = u[2][] > 0)
+    has_reset(block) && (on[end] = reset_is_on(block, u[2][]))
     return nothing
 end
 

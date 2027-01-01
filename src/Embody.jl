@@ -44,8 +44,8 @@ export Keyboard, Joystick, UDPSend, UDPReceive
 export Integrator, Derivative, TransferFunction, StateSpace, LowPassFilter, TimeDelay
 export ZeroOrderHold, UnitDelay, DiscreteIntegrator, DiscreteTransferFunction,
        DiscreteStateSpace
-export PID, Saturation, RateLimiter, DeadZone, Quantiser, Relay, Backlash, Switch, Compare,
-       Logic, Lookup1D, Lookup2D
+export PID, Saturation, RateLimiter, DeadZone, Quantiser, Relay, Backlash, Switch, MultiportSwitch,
+       Compare, Logic, DFlipFlop, Lookup1D, Lookup2D
 export Mux, Demux, Selector, BusCreator, BusSelector, Goto, From, Subsystem, ModelReference,
        Inport, Outport, Scope, Display, ToWorkspace
 

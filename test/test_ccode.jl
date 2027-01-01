@@ -167,6 +167,7 @@ function static_blocks()
         "dot" => DotProduct(3), "cross" => CrossProduct(),
         "min" => MinMax("min"; inputs = 3), "max" => MinMax("max"; inputs = 2, size = V),
         "max1" => MinMax("max"; inputs = 1), "switch" => Switch(0.2; size = M),
+        "pick" => MultiportSwitch(3; size = V), "pick0" => MultiportSwitch(2; first = 0), "pick1" => MultiportSwitch(1),
         "table" => Lookup1D([-2, 0, 0.5, 3], [1, -1, 4, 0]; size = V), "table_on" =>
             Lookup1D([-1, 0, 1], [1, 0, 5]; outside = "extrapolate"),
         "table2" => Lookup2D([-1, 0, 2], [-1, 1], [1 2; 3 5; 8 -1]), "table2_on" =>
@@ -189,7 +190,7 @@ function sampled_blocks()
     ["hold" => ZeroOrderHold(T; size = M),
         "delay" => UnitDelay(T; x0 = [1, 2, 3]), "delay1" => UnitDelay(T; x0 = 4),
         ("sum_$(method)_$reset$j" => DiscreteIntegrator(T; x0, method, reset, line...)
-        for method in Embody.METHODS for reset in Embody.RESETS
+        for method in Embody.METHODS for reset in Embody.INTEGRATOR_RESETS
         for (j, (x0, line)) in enumerate(((0.5, ()), ([0.1, 0.2, 0.3], limits))))...,
         "tf" => DiscreteTransferFunction([0.1, 0.2, -0.3], [2, -1.2, 0.5], T), "tf_lag" =>
             DiscreteTransferFunction([1], [1, -0.9], T),
@@ -203,6 +204,7 @@ function sampled_blocks()
         for kind in Embody.FILTER_KINDS for order in (1, 2, 5) for size in ((), V))...,
         "relay" => Relay(0.5, -0.4; on_value = 3, off_value = -1), "relays" =>
             Relay(1, -1; size = V),
+        "bit" => DFlipFlop(),
         ("pid_$j$k" =>
              PID(gains...; period = T, filter, anti_windup = antiWindup, size, line...)
         for (j, gains) in enumerate((
@@ -375,7 +377,7 @@ function random_part(rng, depth; triggered = false)
                 choice == 6 ? DiscreteTransferFunction([1, 0.2], [1, -0.4], period()) :
                 choice == 7 ? LowPassFilter(3, period()) :
                 choice == 8 ?
-                DiscreteIntegrator(period(); lower = -2, upper = 2, reset = rand(rng, Embody.RESETS)) :
+                DiscreteIntegrator(period(); lower = -2, upper = 2, reset = rand(rng, Embody.INTEGRATOR_RESETS)) :
                 choice == 9 ? PID(1, 2, 0.1; period = period(), lower = -1, upper = 1) :
                 ZeroOrderHold(period()))
         end

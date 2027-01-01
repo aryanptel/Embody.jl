@@ -95,6 +95,88 @@ condition_count(::Switch) = 1
 conditions!(on, block::Switch, x, z, u, t) = (on[1] = u[2][] >= block.threshold; nothing)
 
 """
+    MultiportSwitch(inputs = 3; first = 1, size = ())
+
+Passes on the input whose number is at `control`. The first one has the number `first`, 1 or 0. Digits after
+the decimal point are cut off, and any number without an input chooses the last one.
+
+Ports: inputs `control` (a scalar), `in1`, `in2`, … and output `out`.
+"""
+struct MultiportSwitch{M, N} <: AbstractBlock
+    first::Int
+    size::Dims{N}
+
+    function MultiportSwitch(inputs::Integer = 3; first::Integer = 1, size::Dims{N} = ()) where {N}
+        inputs >= 1 || throw(ArgumentError("at least one input is needed"))
+        first in (0, 1) || throw(ArgumentError("the number of the first input must be 0 or 1; got $first"))
+        return new{Int(inputs), N}(first, size)
+    end
+end
+
+function inports(block::MultiportSwitch{M}) where {M}
+    (Port(:control), numbered_ports(:in, ntuple(_ -> block.size, Val(M)))...)
+end
+outports(block::MultiportSwitch) = (Port(:out; size = block.size),)
+# Which input is passed on, counted from 1.
+function chosen_input(block::MultiportSwitch{M}, control) where {M}
+    k = trunc(control) - block.first + 1
+    return 1 <= k <= M ? Int(k) : M
+end
+function outputs!(y, block::MultiportSwitch, x, z, u, t)
+    (copyto!(y[1], Base.tail(u)[chosen_input(block, u[1][])]); nothing)
+end
+# At least one of these changes with the chosen input.
+condition_count(::MultiportSwitch{M}) where {M} = M - 1
+function conditions!(on, block::MultiportSwitch, x, z, u, t)
+    chosen = chosen_input(block, u[1][])
+    foreach(k -> on[k] = chosen > k, eachindex(on))
+end
+
+"""
+    DFlipFlop()
+
+A memory for one bit. When `clock` becomes positive, the output `q` takes the value that `d` had just before, 1 if that
+was not 0. It keeps it until the next time. While `not_clear` is 0 or less, `q` is 0 and the clock does nothing. It starts with 0.
+
+As `d` counts from just before, several of them with the same clock can pass a value on from one to the next, and
+`not_q` can be connected to `d`.
+
+Ports: inputs `d`, `clock` and `not_clear`, and outputs `q` and `not_q`, which is 1 while `q` is 0. All are scalars.
+"""
+struct DFlipFlop <: AbstractBlock end
+
+inports(::DFlipFlop) = (Port(:d), Port(:clock), Port(:not_clear))
+outports(::DFlipFlop) = (Port(:q), Port(:not_q))
+feedthrough(::DFlipFlop) = (false, true, true)
+# The output is a continuous state that only events change. The discrete state is `d` at the step before.
+initial_continuous(::DFlipFlop) = [0.0]
+initial_discrete(::DFlipFlop) = [0.0]
+main_states(::DFlipFlop) = 0
+outputs!(y, ::DFlipFlop, x, z, u, t) = (y[1][] = x[1]; y[2][] = 1 - x[1]; nothing)
+condition_count(::DFlipFlop) = 2
+conditions!(on, ::DFlipFlop, x, z, u, t) = (on[1] = u[2][] > 0; on[2] = u[3][] > 0; nothing)
+function event!(x, ::DFlipFlop, k::Int, on, z, u, t)
+    if !(u[3][] > 0)
+        x[1] = 0
+    elseif k == 1 && on
+        x[1] = z[1] != 0
+    end
+    return nothing
+end
+accept!(z, ::DFlipFlop, x, u, t) = (z[1] = u[1][]; nothing)
+
+# For trimming and linearising: what it remembers, which nothing changes.
+struct RememberedBit <: AbstractBlock end
+inports(::RememberedBit) = inports(DFlipFlop())
+outports(::RememberedBit) = outports(DFlipFlop())
+feedthrough(::RememberedBit) = (false, false, false)
+initial_discrete(::RememberedBit) = [0.0, 0.0]
+outputs!(y, ::RememberedBit, x, z, u, t) = (y[1][] = z[1]; y[2][] = 1 - z[1]; nothing)
+linear_form(::DFlipFlop) = RememberedBit()
+keep_state(::DFlipFlop, x, z, y, u) = Float64[], [x; z]
+restore_state!(x, z, ::DFlipFlop, savedX, savedZ, t) = (x[1] = savedZ[1]; z[1] = savedZ[2]; nothing)
+
+"""
     DeadZone(lower, upper; size = ())
 
 Outputs 0 while the input is between `lower` and `upper`, and beyond them the

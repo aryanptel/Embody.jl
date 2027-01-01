@@ -290,7 +290,7 @@ function c_obstacle(block::Union{Constant, Gain, Sum, Product, Saturation, Mux,
         Demux, ZeroOrderHold, UnitDelay, DiscreteIntegrator,
         DiscreteTransferFunction, DiscreteStateSpace, LowPassFilter{Periodic},
         PID{Periodic}, BusCreator, BusSelector, Selector,
-        Compare, Logic, Switch, DeadZone, Quantiser, Relay,
+        Compare, Logic, Switch, MultiportSwitch, DFlipFlop, DeadZone, Quantiser, Relay,
         Lookup1D, Lookup2D, ElementFunction, MinMax,
         DotProduct, CrossProduct, Inport, Outport, GateControl, GateOutput})
     nothing
@@ -422,6 +422,24 @@ end
 function c_outputs(writer, block::Switch, name, y, u, z)
     define(writer, y[1], k -> "$(u[2].name) >= $(c_number(block.threshold)) ? $(at(u[1], k)) : $(at(u[3], k))")
 end
+function c_outputs(writer, block::MultiportSwitch, name, y, u, z)
+    tests = ["trunc($(u[1].name)) == $(c_number(block.first + k - 1)) ? " for k in 1:(length(u) - 2)]
+    define(writer, y[1], k -> join(test * at(right, k) * " : " for (test, right) in zip(tests, u[2:end])) * at(u[end], k))
+end
+
+# The flag is 1 while the clock is positive, 0 while not, and -1 before the first step.
+c_states(::DFlipFlop) = ["q" => [0.0], "before" => [0.0], "was_positive" => Int8[-1]]
+function c_outputs(writer, ::DFlipFlop, name, y, u, z)
+    q, before, flag = z[1].name, z[2].name, z[3].name
+    line(writer, "if (!($(u[3].name) > 0.0)) $q = 0.0;")
+    line(writer, "else if ($(c_edge(:rising, flag, u[2].name))) $q = $before != 0.0 ? 1.0 : 0.0;")
+    define(writer, y[1], _ -> q)
+    define(writer, y[2], _ -> "1.0 - $q")
+end
+function c_update(writer, ::DFlipFlop, name, y, u, z)
+    line(writer, "$(z[2].name) = $(u[1].name);")
+    line(writer, "$(z[3].name) = $(u[2].name) > 0.0;")
+end
 
 function c_outputs(writer, block::Lookup1D, name, y, u, z)
     x, values = c_table(writer, name, "x", block.x),
@@ -509,17 +527,20 @@ function c_update(writer, block::LowPassFilter, name, y, u, z)
     line(writer, "}")
 end
 
-# Whether a signal has just become positive, or stopped, given a flag for whether it was.
+# Whether a signal has just become positive, or stopped, given a flag for whether it was. For `level`, whether it is
+# or was not 0.
+c_is_on(kind, input) = kind === :level ? "$input != 0.0" : "$input > 0.0"
 function c_edge(kind, flag, input)
+    kind === :level ? "$flag == 1 || $(c_is_on(kind, input))" :
     kind === :rising ? "$flag == 0 && $input > 0.0" :
     kind === :falling ? "$flag == 1 && !($input > 0.0)" :
     "$flag >= 0 && $flag != ($input > 0.0)"
 end
 
-# The flag is 1 while the reset signal is positive, 0 while not, and -1 before the first step.
+# The flag is 1 while the reset signal is on, 0 while not, and -1 before the first step.
 function c_states(block::DiscreteIntegrator)
     Pair{String, Vector}["" => initial_discrete(block)[1:(end - 1)];
-                         has_reset(block) ? ["was_positive" => Int8[-1]] : []]
+                         has_reset(block) ? ["was_on" => Int8[-1]] : []]
 end
 function c_outputs(writer, block::DiscreteIntegrator, name, y, u, z)
     total(k) = limited(
@@ -535,7 +556,7 @@ function c_update(writer, block::DiscreteIntegrator, name, y, u, z)
     each(writer, z[1], k -> limited(
         writer, c_sum([
             (1, at(y[1], k)), (block.before, at(u[1], k))]), block))
-    has_reset(block) && line(writer, "$(z[2].name) = $(u[2].name) > 0.0;")
+    has_reset(block) && line(writer, "$(z[2].name) = $(c_is_on(block.reset, u[2].name));")
 end
 
 function c_states(block::DiscreteTransferFunction)

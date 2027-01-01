@@ -181,6 +181,7 @@ merge!(SIMULINK_BLOCKS, Dict{String, Any}(
     "simulink/Logic and Bit Operations/Compare To Constant" => c -> convert_comparison_to(c, "const"),
     "simulink/Logic and Bit Operations/Compare To Zero" => c -> convert_comparison_to(c, nothing),
     "simulink_extras/Flip Flops/S-R Flip-Flop" => convert_flip_flop,
+    "simulink_extras/Flip Flops/D Flip-Flop" => c -> entry("DFlipFlop"),
     "dspsigops/Sample and Hold" => convert_sample_and_hold,
     "simulink/Continuous/PID Controller" => convert_pid,
     "slpidlib/PID Controller" => convert_pid,

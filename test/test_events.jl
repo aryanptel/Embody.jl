@@ -20,7 +20,8 @@ jumps_at(result, t) = count(≈(t; atol = 1e-10), result.time) >= 2
 
 @testset "blocks" begin
     for block in (Integrator([1, 2]; lower = 0, upper = [3][1], reset = "either"),
-        Integrator(; reset = :rising),
+        Integrator(; reset = :rising), Integrator([1, 2]; reset = "level", start = "input"),
+        DiscreteIntegrator(0.1; reset = "level"), MultiportSwitch(), MultiportSwitch(4; first = 0, size = (3,)), DFlipFlop(),
         Derivative(), Derivative(0.1; size = (2,)), RateLimiter(-1, 2),
         RateLimiter(-1, 2; size = (2, 2)),
         TimeDelay(1), TimeDelay(0.5; x0 = [1, 2]), Switch(), Switch(2; size = (3,)), DeadZone(-1, 1),
@@ -35,6 +36,9 @@ jumps_at(result, t) = count(≈(t; atol = 1e-10), result.time) >= 2
     @test_throws "lower limit must be below" Integrator(; lower = 1, upper = 1)
     @test_throws "within the limits" Integrator(5; upper = 1)
     @test_throws "`reset` must be one of" Integrator(; reset = "sometimes")
+    @test_throws "`reset` must be one of" PID(1; reset = "level")
+    @test_throws "must be 0 or 1" MultiportSwitch(3; first = 2)
+    @test_throws "at least one input" MultiportSwitch(0)
     @test_throws "falling rate must be 0 or less" RateLimiter(1, 2)
     @test_throws "delay must be positive" TimeDelay(0)
     @test_throws "filter time must be positive" Derivative(0)
@@ -146,6 +150,64 @@ end
             "one" => Constant(1), "x" => Integrator(; reset = "rising")],
         ["s.out" => "h.in", "one.out" => "x.in", "h.out" => "x.reset"])
     @test exactly(model; stop = 1)["x.out"][end] ≈ 0.4 atol = 1e-9
+end
+
+@testset "level reset" begin
+    # The reset signal is 1 from 1 to 2, and -1 from 3 to 4. Each time the output stays at the starting value.
+    signal = ["up" => Step(time = 1), "down" => Step(time = 2, after = -1), "low" => Step(time = 3, after = -1),
+        "zero" => Step(time = 4), "r" => Sum("++++"), "one" => Constant(1), "t" => Clock()]
+    wires = ["up.out" => "r.in1", "down.out" => "r.in2", "low.out" => "r.in3", "zero.out" => "r.in4", "one.out" => "x.in", "r.out" => "x.reset"]
+    expected(x0) = t -> t < 1 ? x0(0) + t : t < 2 ? x0(t) : t < 3 ? x0(2) + t - 2 : t < 4 ? x0(t) : x0(4) + t - 4
+    for (x0, block, wire) in ((_ -> 0.25, Integrator(0.25; reset = "level"), []),
+        (t -> 2t, Integrator(; reset = "level", start = "input"), ["double.out" => "x.x0"]))
+        result = exactly(build([signal; "double" => Gain(2); "x" => block], [wires; "t.out" => "double.in"; wire]); stop = 5)
+        away = [minimum(abs(t - k) for k in 1:4) > 1e-9 for t in result.time]
+        @test result["x.out"][away] ≈ expected(x0).(result.time[away]) atol = 1e-7
+    end
+    # A sampled one also gives the starting value at the first sample after the reset.
+    result = simulate(build([signal; "x" => DiscreteIntegrator(0.5; x0 = 0.25, reset = "level")], filter(!=("t.out" => "double.in"), wires)); stop = 5)
+    at(t) = result["x.out"][searchsortedlast(result.time, t)]
+    @test at.(0.25:0.5:5) == [0.25, 0.75, 0.25, 0.25, 0.25, 0.75, 0.25, 0.25, 0.25, 0.75]
+end
+
+@testset "multiport switch" begin
+    chosen(control; first) = simulate(build(["c" => Constant(control), "b" => MultiportSwitch(3; first, size = (2,)),
+                (string("v", k) => Constant([k, 10k]) for k in 1:3)...],
+            ["c.out" => "b.control"; ["v$k.out" => "b.in$k" for k in 1:3]]); stop = 0.1)["b.out"][end, 1]
+    @test [chosen(c; first = 1) for c in (1, 1.9, 2, 3.5, 0.9, 4, -1)] == [1, 1, 2, 3, 3, 3, 3]
+    @test [chosen(c; first = 0) for c in (-1, -0.5, 0, 0.9, 1, 2, 3)] == [3, 1, 1, 1, 2, 3, 3]
+    # The solver stops where another input is chosen, also from the first to the last.
+    model = build(["t" => Clock(), "s" => Step(time = 1.5, after = 2, before = 0), "b" => MultiportSwitch(3; first = 0), "a" => MultiportSwitch(3; first = 0),
+            "one" => Constant(1), "two" => Constant(2), "six" => Constant(6), "x" => Integrator([0, 0]), "both" => Mux(2)],
+        ["t.out" => "a.control", "s.out" => "b.control", "a.out" => "both.in1", "b.out" => "both.in2", "both.out" => "x.in",
+            ("$(from).out" => "$b.in$k" for b in ("a", "b") for (k, from) in enumerate(("one", "two", "six")))...])
+    @test exactly(model; stop = 3)["x.out"][end, :] ≈ [1 + 2 + 6, 1.5 + 9] atol = 1e-9
+end
+
+@testset "D flip-flop" begin
+    # A clock that rises at 0.5, 1.5 and so on. The first flip-flop divides its frequency by two, and the others pass that on.
+    clock = ["s" => SignalGenerator("square"; frequency = 1, amplitude = -1), "clear" => Step(time = 6.25, before = 1, after = 0)]
+    names = ["a", "b", "c"]
+    wires = [("s.out" => "$n.clock" for n in names)...; ("clear.out" => "$n.not_clear" for n in names)...;
+        "a.not_q" => "a.d"; "a.q" => "b.d"; "b.q" => "c.d"]
+    model = build([clock; [n => DFlipFlop() for n in names]], wires)
+    for options in ((;), (; step = 0.01))
+        result = simulate(model; stop = 8, options...)
+        at(name, t) = result[name][searchsortedlast(result.time, t)]
+        @test at.("a.q", 0.25:1:8) == [0, 1, 0, 1, 0, 1, 0, 0]
+        @test at.("b.q", 0.25:1:8) == [0, 0, 1, 0, 1, 0, 0, 0]
+        @test at.("c.q", 0.25:1:8) == [0, 0, 0, 1, 0, 1, 0, 0]
+        @test result["a.not_q"] == 1 .- result["a.q"]
+        # A run that goes on from an earlier one remembers what was stored.
+        first_part = simulate(model; stop = 3.7, options...)
+        @test simulate(model; from = first_part, stop = 8, options...)["c.q"][end] == 0
+        @test all(==(1), simulate(model; from = first_part, stop = 4.2, options...)["b.q"])
+    end
+    # For a linear model it keeps its value.
+    foreach(part -> add!(model, part...), ("u" => Inport(), "p" => Product("**"), "x" => Integrator(), "y" => Outport()))
+    foreach(wire -> connect!(model, wire), ("u.out" => "p.in1", "b.q" => "p.in2", "p.out" => "x.in", "x.out" => "y.in"))
+    gain(stop) = sum(linearise(model; at = operating_point(model; time = stop)).B)
+    @test gain(3.7) == 1 && gain(4.7) == 0
 end
 
 @testset "integrator that starts from an input" begin

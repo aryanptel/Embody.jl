@@ -369,12 +369,23 @@ function import_for_page(session::EditorSession, body)
         throw(ArgumentError("the content of the file did not arrive"))
     end
     given = typed_values(session, body)
-    result = convert_simulink(read_simulink(name, content), name, given, session.workspace)
+    result = convert_simulink(read_simulink(name, content, simulink_folder(session, name, content)), name, given, session.workspace)
     isempty(result.absent) ||
         return (; absent = [(; name = variable, block) for (variable, block) in result.absent])
     notes = [(; note.block, note.type, missing = note.kind == :missing, note.message, note.name)
              for note in result.report.notes]
     return (; document = to_json(result.model.drawing.document), result.report.converted, notes)
+end
+
+# The folder of a Simulink® model that the page sent, where the files of its functions are. As in `find_model_file`,
+# it is `nothing` if the file is not found, or if copies leave the choice open.
+function simulink_folder(session::EditorSession, name, content)
+    isempty(name) && return nothing
+    own = session.path
+    paths = [files_named(name, pwd()); own === nothing ? [] : [joinpath(dirname(own), name)]]
+    same = filter(path -> isfile(path) && filesize(path) == length(content) && read(path) == content, paths)
+    folders = unique!(dirname.(realpath.(same)))
+    return length(folders) == 1 ? only(folders) : nothing
 end
 
 # The values of variables that the user typed in the notation of MATLAB. Empty ones do not count.

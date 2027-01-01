@@ -585,41 +585,62 @@ function c_update(writer, block::DiscreteStateSpace, name, y, u, z)
     line(writer, "}")
 end
 
+# The flags are as for a DiscreteIntegrator, and whether the starting values were read from the inputs.
 function c_states(block::PID{Periodic})
-    Pair{String, Vector}[ending => zeros(prod(block.size))
-                         for (ending, gain) in (("integral", block.ki), (
-                                 "filter", block.kd))
-                         if gain != 0]
+    count = prod(block.size)
+    return Pair{String, Vector}[
+        (has_integral(block) ? ["integral" => fill(block.x0, count)] : [])...;
+        (has_filter(block) ? ["filter" => fill(block.filter_x0, count)] : [])...;
+        (has_reset(block) ? ["was_positive" => Int8[-1]] : [])...;
+        (starts_from_input(block) ? ["started" => Int8[0]] : [])...]
 end
+c_filter_state(block::PID, z) = z[has_integral(block) + 1]
 # For element k: the integral, the derivative part, and the output before limiting.
 function c_pid(block::PID, u, z, k)
-    slope = block.kd == 0 ? "" :
-            "$(c_number(filter_gain(block))) * ($(c_sum([(block.kd, at(u[1], k))])) - $(at(z[end], k)))"
+    slope = !has_filter(block) ? "" :
+            "$(c_number(filter_gain(block))) * ($(block.kd == 0 ? "0.0" : c_sum([(block.kd, at(u[1], k))])) - $(at(c_filter_state(block, z), k)))"
     parts = filter(!isempty,
         [
-            block.kp == 0 ? "" : c_sum([(block.kp, at(u[1], k))]), block.ki == 0 ? "" :
-                                                                   at(z[1], k)])
+            block.kp == 0 ? "" : c_sum([(block.kp, at(u[1], k))]),
+            has_integral(block) ? at(z[1], k) : ""])
     return slope, parts
 end
 function c_outputs(writer, block::PID, name, y, u, z)
     block.kp == block.ki == block.kd == 0 && ignore(writer, u[1])
+    c_restart(writer, block, u, z)
     define(writer, y[1], function (k)
         slope, parts = c_pid(block, u, z, k)
         all = isempty(slope) ? parts : [parts; slope]
         return limited(writer, isempty(all) ? "0.0" : join(all, " + "), block)
     end)
 end
+# At a reset, and at the first step if inputs give the starting values. The outputs already need the new states.
+function c_restart(writer, block::PID, u, z)
+    tests = String[]
+    starts_from_input(block) && push!(tests, "!$(z[end].name)")
+    has_reset(block) && push!(tests, c_edge(block.reset, z[has_integral(block) + has_filter(block) + 1].name, u[2].name))
+    isempty(tests) && return
+    first = 2 + has_reset(block)
+    has_integral(block) || has_filter(block) || return
+    line(writer, "if ($(join(length(tests) > 1 ? ["($test)" for test in tests] : tests, " || "))) {")
+    has_integral(block) && each(writer, z[1], k -> integral_input(block) ? at(u[first], k) : c_number(block.x0))
+    has_filter(block) && each(writer, c_filter_state(block, z),
+        k -> filter_input(block) ? at(u[first + integral_input(block)], k) : c_number(block.filter_x0))
+    line(writer, "}")
+end
 function c_update(writer, block::PID, name, y, u, z)
-    block.ki == 0 && block.kd == 0 && return
+    starts_from_input(block) && line(writer, "$(z[end].name) = 1;")
+    has_reset(block) && line(writer, "$(z[has_integral(block) + has_filter(block) + 1].name) = $(u[2].name) > 0.0;")
+    has_integral(block) || has_filter(block) || return
     elementCount, T = prod(block.size), c_number(Float64(block.rate.period))
     several = block.size != ()
     slope, parts = c_pid(block, u, z, "k")
     line(writer, several ? "for (int k = 0; k < $elementCount; k++) {" : "{")
-    block.kd == 0 || line(writer, "    double slope = $slope;")
-    if block.ki != 0
-        line(writer, "    double rate = ", c_sum([(block.ki, at(u[1]))]), ";")
+    has_filter(block) && line(writer, "    double slope = $slope;")
+    if has_integral(block)
+        line(writer, "    double rate = ", block.ki == 0 ? "0.0" : c_sum([(block.ki, at(u[1]))]), ";")
         if isfinite(block.lower) || isfinite(block.upper)
-            wanted = join(block.kd == 0 ? parts : [parts; "slope"], " + ")
+            wanted = join(has_filter(block) ? [parts; "slope"] : parts, " + ")
             if block.anti_windup == "back-calculation"
                 line(writer, "    double wanted = $wanted;")
                 line(writer,
@@ -632,7 +653,7 @@ function c_update(writer, block::PID, name, y, u, z)
         end
         line(writer, "    $(at(z[1])) += $T * rate;")
     end
-    block.kd == 0 || line(writer, "    $(at(z[end])) += $T * slope;")
+    has_filter(block) && line(writer, "    $(at(c_filter_state(block, z))) += $T * slope;")
     line(writer, "}")
 end
 

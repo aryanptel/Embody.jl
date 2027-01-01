@@ -72,7 +72,7 @@ function outputs!(y, block::Gain{<:AbstractMatrix}, x, z, u, t)
 end
 
 """
-    Integrator(x0 = 0.0; lower = -Inf, upper = Inf, reset = "none")
+    Integrator(x0 = 0.0; lower = -Inf, upper = Inf, reset = "none", start = "setting")
 
 Integrates its input over time, element by element, starting from `x0`.
 
@@ -82,20 +82,25 @@ changes sign, so there is no windup.
 `reset` adds an input that sets the output back to `x0`: when it `"rising"` becomes
 positive, `"falling"` stops being positive, or `"either"`.
 
-Ports: input `in` and output `out`, both the size of `x0`, and the scalar input
-`reset` if used.
+With `start = "input"` the starting value comes from an extra input `x0`, at the start of the run and at each
+reset. The setting `x0` then only gives the size.
+
+Ports: input `in` and output `out`, both the size of `x0`, and if used the scalar input
+`reset` and the input `x0`.
 """
 struct Integrator{V} <: AbstractBlock
     x0::V
     lower::Float64
     upper::Float64
     reset::Symbol
+    start::String
 
     function Integrator(x0::Union{Real, AbstractArray{<:Real}} = 0.0; lower::Real = -Inf,
-            upper::Real = Inf, reset::Union{Symbol, AbstractString} = "none")
+            upper::Real = Inf, reset::Union{Symbol, AbstractString} = "none", start::AbstractString = "setting")
         converted = parameter(x0)
-        check_limits(converted, lower, upper)
-        return new{typeof(converted)}(converted, lower, upper, check_reset(reset))
+        start in STARTS || throw(ArgumentError("`start` must be one of $(quoted_list(STARTS)); got `$start`"))
+        check_limits(start == "input" ? clamp.(converted, lower, upper) : converted, lower, upper)
+        return new{typeof(converted)}(converted, lower, upper, check_reset(reset), start)
     end
 end
 
@@ -106,6 +111,7 @@ function check_limits(x0, lower, upper)
         "the starting value must be within the limits, $lower to $upper"))
 end
 
+const STARTS = ["setting", "input"]
 const RESETS = ["none", "rising", "falling", "either"]
 function check_reset(reset)
     string(reset) in RESETS ? Symbol(reset) :
@@ -123,10 +129,34 @@ function resets(block, positive)
 end
 
 reset_ports(block) = has_reset(block) ? (Port(:reset),) : ()
-inports(block::Integrator) = (Port(:in; size = size(block.x0)), reset_ports(block)...)
+starts_from_input(block::Integrator) = block.start == "input"
+function inports(block::Integrator)
+    (Port(:in; size = size(block.x0)), reset_ports(block)...,
+        (starts_from_input(block) ? (Port(:x0; size = size(block.x0)),) : ())...)
+end
 outports(block::Integrator) = (Port(:out; size = size(block.x0)),)
-feedthrough(block::Integrator) = map(_ -> false, inports(block))
+# The starting value must be known when the block starts.
+feedthrough(block::Integrator) = map(port -> port.name === :x0, inports(block))
 initial_continuous(block::Integrator) = [value for value in vec(collect(block.x0))]
+
+# With a starting value from an input, the discrete state says whether the state is from an operating point, and so stays.
+initial_discrete(block::Integrator) = starts_from_input(block) ? [0.0] : Float64[]
+main_states(::Integrator) = 0
+function restore_state!(x, z, ::Integrator, savedX, savedZ, t)
+    copyto!(x, savedX)
+    fill!(z, 1)
+    return nothing
+end
+function start!(x, z, block::Integrator, u, t)
+    starts_from_input(block) || return nothing
+    z[1] > 0 || restart!(x, block, u)
+    z[1] = 0
+    return nothing
+end
+function restart!(x, block::Integrator, u)
+    copyto!(x, starts_from_input(block) ? u[end] : block.x0)
+    limit_state!(x, block)
+end
 
 function outputs!(y, block::Integrator, x, z, u, t)
     (
@@ -182,13 +212,13 @@ function conditions!(on, block::Integrator, x, z, u, t)
             held(block, x[k], u[1][k])
         end
     end
-    has_reset(block) && (on[end] = u[end][] > 0)
+    has_reset(block) && (on[end] = u[2][] > 0)
     return nothing
 end
 
 function event!(x, block::Integrator, k::Int, on, z, u, t)
     if k > limit_conditions(block)
-        resets(block, on) && copyto!(x, block.x0)
+        resets(block, on) && restart!(x, block, u)
     elseif on && k % 3 != 0      # land exactly on the limit
         x[(k + 2) ÷ 3] = k % 3 == 1 ? block.lower : block.upper
     else        # rounding can put a state that is held just past its limit, where it would go on

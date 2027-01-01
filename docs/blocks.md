@@ -305,6 +305,7 @@ Inputs: `in`. Outputs: `out`.
 | Lower limit (`lower`) | `-inf` | Lowest output, or -inf for none |
 | Upper limit (`upper`) | `inf` | Highest output, or inf for none |
 | Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. One of `none`, `rising`, `falling`, `either` |
+| Initial condition from (`start`) | `setting` | Or adds an input for it. One of `setting`, `input` |
 
 ### TransferFunction
 
@@ -657,6 +658,10 @@ Inputs: `in`. Outputs: `out`.
 | Anti-windup (`anti_windup`) | `back-calculation` | How to stop the integral growing at a limit. One of `back-calculation`, `clamping`, `none` |
 | Tracking gain (1/s) (`tracking`) | `0.0` | For back-calculation, or 0 to choose it |
 | Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
+| Reset when input is (`reset`) | `none` | Adds an input that restarts from the initial condition. One of `none`, `rising`, `falling`, `either` |
+| Initial integral (`x0`) | `0.0` | Starting value, already multiplied by the integral gain |
+| Initial filter state (`filter_x0`) | `0.0` | Starting value of the derivative filter |
+| Initial values from inputs (`start_inputs`) | `none` | Adds inputs that give these starting values. One of `none`, `integral`, `filter`, `both` |
 
 ## Tables
 

@@ -34,8 +34,8 @@ end
 line(from, to) = "<Line><P Name=\"Src\">$from#out:1</P><P Name=\"Dst\">$to</P></Line>"
 import_small(inside...; variables...) = import_simulink(small_model(join(inside)), nothing; variables...)
 
-function read_reference()
-    lines = readlines(joinpath(FOLDER, "blocks.csv"))
+function read_reference(file = "blocks.csv")
+    lines = readlines(joinpath(FOLDER, file))
     data = reduce(vcat, [parse.(Float64, split(line, ','))' for line in lines[2:end]])
     return split(lines[1], ','), data
 end
@@ -104,6 +104,258 @@ end
     @test loaded.drawing.document["variables"]["K"] == 1.5
 end
 
+@testset "library blocks give the same results as Simulink" begin
+    model, report = import_simulink(joinpath(FOLDER, "library.slx"), nothing; P = 1.2, I = 2)
+    @test sort([note.block for note in report.notes]) == ["external both", "pid clamping", "reset falling"]
+    @test all(note -> note.kind == :different && occursin("1%", note.message), report.notes)
+    # Not with fixed steps, which would see a trigger or a reset only at the next step.
+    out = simulate(model; stop = 5, reltol = 1e-8, abstol = 1e-9, maxstep = 0.0005)
+    heads, data = read_reference("library.csv")
+    compared = 0
+    for (k, port) in enumerate(model.blocks)
+        port isa Outport || continue
+        signal = Embody.output_name(model, model.sources[(k, 1)])
+        columns = findall(startswith(model.names[k] * "["), heads)
+        found = values_at(out, signal, data[:, 1])
+        # Clamping stops the integral gradually here.
+        tolerance = any(note -> startswith(signal, note.name * "."), report.notes) ? 0.02 : 2e-3
+        same = size(found, 2) == length(columns) && maximum(abs, found - data[:, columns]) < tolerance
+        same || @info "different from Simulink" signal
+        @test same
+        compared += 1
+    end
+    @test compared == 49
+end
+
+# The largest difference at each output of a model from the results of Simulink.
+function differences(model, out, heads, data)
+    return map(filter(k -> model.blocks[k] isa Outport, eachindex(model.blocks))) do k
+        signal = Embody.output_name(model, model.sources[(k, 1)])
+        columns = findall(startswith(model.names[k] * "["), heads)
+        found = values_at(out, signal, data[:, 1])
+        return signal => size(found, 2) == length(columns) ? maximum(abs, found - data[:, columns]) : Inf
+    end
+end
+
+@testset "MATLAB functions give the same results as Simulink, from $file" for file in ("functions.slx", "functions_r2014b.slx")
+    model, report = import_simulink(joinpath(FOLDER, file), nothing)
+    @test isempty(report.notes)
+    out = simulate(model; stop = 5, maxstep = 0.001)
+    found = differences(model, out, read_reference("functions.csv")...)
+    @test length(found) == 15
+    for (signal, difference) in found
+        difference < 2e-3 || @info "different from Simulink" signal difference
+        @test difference < 2e-3
+    end
+end
+
+@testset "code of MATLAB functions" begin
+    formula(code, sizes...) = Embody.function_formula(code, collect(Embody.Dims, sizes))["expression"]
+    body(text, sizes...) = formula("function y = f(u)\n$text", sizes...)
+    @test body("y = u;", (2,)) == "u[1]; u[2]" && body("y = 1;", (9,)) == "1"
+    @test body("y = u;\ny(isnan(y)) = 0;", ()) == "u != u ? 0 : u"
+    @test body("y = 2*u/3 + u.^2;", (2,)) == "2 * u[1] / 3 + u[1]^2; 2 * u[2] / 3 + u[2]^2"
+    @test body("m = isinf(u); y = u; y(m | u == 3) = u(2);", (2,)) ==
+          "abs(u[1]) == Inf || u[1] == 3 ? u[2] : u[1]; abs(u[2]) == Inf || u[2] == 3 ? u[2] : u[2]"
+    @test formula("% comment\nfunction [ y ] = f( p, q )\ny = p + q(1); y(2) = 5;\nend\nfunction g\nx = 3;\nend", (2,), (3,)) == "a[1] + b[1]; 5"
+    for (text, why) in ("if u > 1, y = 1; end" => "simple assignments", "y = u*u;" => "matrices", "y = 1/u;" => "matrices", "y = u^2;" => "matrices",
+        "y = u';" => "rearranges", "y = [u; 1];" => "rearranges", "y = sum(u);" => "`sum`", "y = K*u;" => "`K`", "y = u(3);" => "u(3)",
+        "x = u;" => "does not set `y`", "y = py.log(u);" => "cannot read", "y = u; y(3) = 1;" => "does not exist",
+        "y = u; y(u) = 1;" => "which elements", "y = u; y(u > 1) = u;" => "different values", "persistent n; y = u;" => "simple assignments",
+        "y = u; z = 1; y(z > 0) = 1;" => "which elements", join(fill("u = u.*u; ", 30)) * "y = u;" => "too long")
+        @test_throws why body(text, (2,))
+    end
+    @test_throws "begin like" formula("y = 1;", ())
+    @test_throws "2 inputs" formula("function y = f(a, b)\ny = a;", ())
+
+    # A function in a file goes before one of MATLAB with the same name.
+    call(name; settings...) = block(1, "Constant"; Value = "[1 2]") * block(2, "MATLABFcn", "f"; MATLABFcn = name, settings...) * line(1, "2#in:1")
+    path = small_model(call("sin"))
+    folder = mktempdir()
+    path = mv(path, joinpath(folder, "model.slx"))
+    expression() = first(import_simulink(path, nothing)).blocks[2].expression
+    @test expression() == "sin(u[1]); sin(u[2])"
+    write(joinpath(folder, "sin.m"), b"function y = sin(u) % gr\xfc\xdfe\ny = -u;")       # not in UTF-8
+    @test expression() == "-u[1]; -u[2]"
+    why(name; settings...) = only(last(import_small(call(name; settings...))).notes).message
+    @test occursin("no `other.m`", why("other")) && occursin("`OutputDimensions`", why("u(1)"; OutputDimensions = "2"))
+    @test occursin("runs all the time", why("u(1)"; SampleTime = "0.1"))
+    # The editor sends only the model.
+    result = Embody.convert_simulink(Embody.read_simulink("model.slx", read(small_model(call("other")))), "model.slx", Dict{String, Any}(), nothing)
+    @test occursin("did not find the folder", only(result.report.notes).message)
+end
+
+@testset "Julia functions in place of MATLAB functions" begin
+    workspace = Module(:Workspace)
+    Core.eval(workspace, :(flip(u) = -reverse(u)))
+    Core.eval(workspace, :(both(a, b) = (sum(a) + b, b > 1)))
+    Core.eval(workspace, :(total(u) = sum(u)))
+    folder = mktempdir()
+    source = block(1, "Constant"; Value = "[1 2]")
+    call(name; settings...) = source * block(2, "MATLABFcn", "f"; MATLABFcn = name, settings...) * line(1, "2#in:1")
+    function import_with(functions, inside; workspace = workspace)
+        write(joinpath(folder, "importer.toml"), functions)
+        path = mv(small_model(inside), joinpath(folder, "model.slx"); force = true)
+        return import_simulink(path, workspace)
+    end
+    result(model, name) = simulate(model; stop = 1)[name][end, :]
+
+    # It goes before a function of MATLAB, and before one in a file.
+    write(joinpath(folder, "publish.m"), "function y = publish(u)\ny = u;")
+    table = "[functions]\nsin = \"flip\"\npublish = \"flip\"\nadd = \"total\"\n"
+    for name in ("sin", "publish", "publish(u)")
+        model, report = import_with(table, call(name))
+        @test isempty(report.notes) && model.blocks[2] isa JuliaFunction && result(model, "f.y") == [-2, -1]
+    end
+    @test first(import_with(table, call("cos"))).blocks[2] isa Formula
+    model, _ = import_with(table, call("add"; OutputDimensions = "1"))
+    @test result(model, "f.y") == [3]
+    path = joinpath(folder, "model.toml")
+    save_model(path, model)
+    @test result(load_model(path, workspace), "f.y") == [3]
+
+    # A `MATLAB Function` block goes by the name in its code.
+    code = "% both\nfunction [s, big] = add_up(a, b)\nfor k = 1:2, end"
+    function with_code(functions)
+        write(joinpath(folder, "importer.toml"), functions)
+        file = Embody.read_simulink(small_model(source * block(3, "Constant"; Value = "5") *
+            block(2, "SubSystem", "f"; SFBlockType = "MATLAB Function", inside = "<PortCounts in=\"2\" out=\"2\"/><System/>") *
+            line(1, "2#in:1") * line(3, "2#in:2")))
+        file = Embody.SimulinkFile(file.top, file.defaults, file.solver, Dict("f" => code), file.charts, folder, Embody.read_function_choices(folder))
+        return Embody.convert_simulink(file, "model.slx", Dict{String, Any}(), workspace)
+    end
+    imported = with_code("[functions]\nadd_up = { function = \"both\", outputs = \"s, big\" }")
+    @test isempty(imported.report.notes)
+    @test result(imported.model, "f.s") == [8] && result(imported.model, "f.big") == [1]
+    @test occursin("list them as `outputs`", first(with_code("[functions]\nadd_up = \"both\"").report.notes).message)
+
+    # A Julia file with its name goes before the MATLAB file. It is not run.
+    write(joinpath(folder, "publish.jl"), "publish(u) = 10u")
+    model, report = import_with("", call("publish"))
+    @test model.blocks[2] isa Embody.Subsystem && occursin("run `include(", only(report.notes).message)
+    @test occursin("include(", only(last(import_with("", call("publish"); workspace = nothing)).notes).message)
+    Base.include(workspace, joinpath(folder, "publish.jl"))
+    model, report = import_with("", call("publish"))
+    @test isempty(report.notes) && result(model, "f.y") == [10, 20]
+    @test result(first(import_with(table, call("publish"))), "f.y") == [-2, -1]
+
+    # What is wrong is told.
+    why(functions, name = "sin") = only(last(import_with(functions, call(name))).notes).message
+    @test occursin("no function `absent`", why("[functions]\nsin = \"absent\""))
+    @test occursin("`other.jl`", why("", "other"))
+    for (text, message) in ("[function]" => "`function` is unknown", "functions = 1" => "must be a table", "[functions]\nsin = 1" => "`sin` must be",
+        "[functions]\nsin = { outputs = \"y\" }" => "`sin` must be", "[functions" => "importer.toml")
+        @test_throws message import_with(text, call("sin"))
+    end
+end
+
+@testset "state charts give the same results as Simulink, from $file" for file in ("charts.slx", "charts_r2014b.slx")
+    model, report = import_simulink(joinpath(FOLDER, file), nothing)
+    @test isempty(report.notes)
+    out = simulate(model; stop = 10, maxstep = 0.01)
+    found = differences(model, out, read_reference("charts.csv")...)
+    @test length(found) == 15
+    for (signal, difference) in found
+        difference < 1e-5 || @info "different from Simulink" signal difference
+        @test difference < 1e-5
+    end
+end
+
+@testset "state charts that are not simple" begin
+    item(kind, id = "", name = "", children = []; settings...) =
+        Embody.ChartItem(kind, string(id), name, Dict(string(key) => value for (key, value) in settings), children)
+    state(id, label, children = []; type = "OR_STATE", more...) = item("state", id, "", children; labelString = label, type, more...)
+    arrow(from, to, label = ""; more...) = item("transition"; src = string(from), dst = string(to), labelString = label, more...)
+    data(name, scope; more...) = item("data", "", name; scope = scope * "_DATA", more...)
+    event(name; trigger = "RISING_EDGE_EVENT", scope = "INPUT_EVENT") = item("event"; name, trigger, scope)
+    simple = [state(1, "off/ entry: y = 0;"), state(2, "on_\nen: y = 2; % comment"), arrow("", 1), arrow(1, 2, "go[x > 1]"), arrow(2, 1, "[x < 0] // back"),
+        data("x", "INPUT"), data("y", "OUTPUT"), event("go")]
+    convert(children; settings...) = Embody.chart_subsystem(Embody.read_simple_chart(item("chart", "", "", children; settings...)), 0.1)
+    blocks(result) = Dict(block["name"] => block for block in result["blocks"])
+    made = blocks(convert(simple; executeAtInitialization = "1"))
+    @test made["go"]["expression"] == "fired == 0 ? state : state == 1 && x > 1 ? 2 : state == 2 && x < 0 ? 1 : state"
+    @test made["state_last"]["x0"] == 1 && made["y_value"]["expression"] == "state == 1 ? 0 : state == 2 ? 2 : 0.0"
+    made = blocks(convert(simple))
+    @test made["state_last"]["x0"] == 0 && occursin("state == 0 ? 1 :", made["go"]["expression"])
+
+    # A name that is used for something else in the formulas.
+    renamed = [simple[1:3]; arrow(1, 2, "[last > 1]"); data("last", "INPUT"); simple[7]]
+    @test occursin("last_in > 1", blocks(convert(renamed))["state_next"]["expression"])
+
+    without(k) = simple[setdiff(1:end, k)]
+    parallel(text, more...) = [item("state", 5, "", simple[1:5]; labelString = "a", type = "AND_STATE", decomposition = "CLUSTER_STATE", executionOrder = "2"),
+        item("state", 6; labelString = text, type = "AND_STATE", executionOrder = "3"), simple[6:8]..., data("z", "OUTPUT"), more...]
+    for (why, children) in ("`junction`" => [simple; item("junction")], "one start arrow" => without(3), "one start arrow" => [simple; arrow("", 2)],
+        "one level deep" => [simple[2:end]; state(1, "off/ en: y = 0", [state(7, "deep")])], "`exit`" => [simple[2:end]; state(1, "off/ exit: y = 0")],
+        "not `entry`" => [simple[2:end]; state(1, "off/ during: y = 0")], "simple assignments" => [simple[2:end]; state(1, "off/ y = 0")],
+        "simple assignments" => [simple[2:end]; state(1, "off/ entry: y++")], "no simple name" => [simple[2:end]; state(1, "?")],
+        "does not set the output `y`" => [simple[2:end]; state(1, "off")], "`x`, which is not an input" => [simple[2:end]; state(1, "off/ en: y = x")],
+        "waits for something" => [simple; arrow(1, 2, "other")], "more than an event" => [simple; arrow(1, 2, "go{y = 1}")],
+        "waits for something" => [simple; arrow(1, 2, "after[x > 1]")], "more than an event" => [simple; arrow(1, 2, "after(3, sec)")],
+        "`y`, which is not an input" => [simple; arrow(1, 2, "[y > 1]")], "condition of its arrow uses `in`" => [simple; arrow(1, 2, "[in(off)]")],
+        "from one state to another" => [simple; arrow(1, 9)], "neither an input nor an output" => [simple; data("n", "LOCAL")],
+        "`z` is never set" => [simple; data("z", "OUTPUT")], "type `int8`" => [simple; data("z", "OUTPUT"; dataType = "int8")],
+        "not a scalar" => [simple; data("v", "INPUT"; size = "3")], "starting value" => [simple; data("z", "OUTPUT"; initialValue = "K")],
+        "neither a rising nor" => [without(8); event("go"; trigger = "EITHER_EDGE_EVENT")], "not an input" => [without(8); event("go"; scope = "LOCAL_EVENT")],
+        "in C" => [simple; arrow(1, 2, "[x ^ 2 > 1]")], "whole numbers" => [simple; arrow(1, 2, "[x > 1/2]")], "same name" => [simple; state(3, "off/ en: y = 1")],
+        "no states" => simple[6:8], "too long" => [simple; fill(arrow(1, 2, "[x > 1]"), 200)])
+        @test_throws why convert(children)
+    end
+    @test_throws "continuous" convert(simple; updateMethod = "CONTINUOUS")
+    both(children) = convert(children; decomposition = "SET_CHART", executeAtInitialization = "1")
+    @test blocks(both(parallel("b\ndu: z = in(a.on_)*x")))["z_value"]["expression"] == "fired == 0 ? last : (state == 2) * x"
+    for (why, text) in ("not one of its states" => "b\ndu: z = in(a.other)", "not `during`" => "b\nen: z = 1", "several places" => "b\ndu: z = 1; y = 2",
+        "`w`, which is not an output" => "b\ndu: z = 1; w = 2")
+        @test_throws why both(parallel(text))
+    end
+    early = parallel("b\ndu: z = in(a.on_)")
+    early[2].settings["executionOrder"] = "1"
+    @test_throws "runs before" both(early)
+end
+
+@testset "Simulation Pace" begin
+    pace = block(1, "Reference", "pace"; SourceBlock = "aerolibanimutils/Simulation Pace", SampleTime = "0.001",
+        inside = "<PortCounts in=\"0\" out=\"1\"/>")
+    model, report = import_small(pace, block(2, "Scope"), line(1, "2#in:1"))
+    @test only(report.notes).kind == :different && occursin("Real time", only(report.notes).message)
+    @test simulate(model; stop = 1)["pace.out"][end] == 0
+end
+
+@testset "settings of library blocks" begin
+    library(source, inputs; settings...) = import_small(block(1, "Constant"),
+        block(2, "Reference", "part"; SourceBlock = source, inside = "<PortCounts in=\"$inputs\" out=\"1\"/>", settings...),
+        (line(1, "2#in:$k") for k in 1:inputs)...)
+    pid(; inputs = 1, settings...) = library("simulink/Continuous/PID Controller", inputs; settings...)
+    model, report = pid(; Controller = "PID", P = "2", I = "3", D = "0.5")
+    part = model.blocks[2]
+    @test isempty(report.notes) && part isa PID && (part.kp, part.ki, part.kd, part.filter) == (2, 3, 0.5, 100)
+    # Settings that are missing in the file have the values of Simulink.
+    @test first(pid()).blocks[2].ki == 1 && first(pid(; Controller = "PD")).blocks[2].ki == 0
+    # Without limits the output has none, whatever their values.
+    @test first(pid(; UpperSaturationLimit = "2")).blocks[2].upper == Inf
+    for (settings, why) in (((; UseFilter = "off", D = "1"), "UseFilter"), ((; TrackingMode = "on"), "TrackingMode"),
+        ((; LimitIntegrator = "on"), "LimitIntegrator"), ((; ExternalReset = "level"), "ExternalReset"),
+        ((; LimitOutput = "on", SatLimitsSource = "external"), "SatLimitsSource"),
+        ((; ControllerParametersSource = "external"), "ControllerParametersSource"), ((; P = "[1 2]"), "P"),
+        ((; TimeDomain = "Discrete-time", SampleTime = "0.1", IntegratorMethod = "Trapezoidal"), "IntegratorMethod"),
+        ((; TimeDomain = "Discrete-time", SampleTime = "0.1", D = "1"), "FilterMethod"),
+        ((; TimeDomain = "Discrete-time", SampleTime = "0.1", LimitOutput = "on", AntiWindupMode = "back-calculation", Kb = "20"), "Kb|gain"))
+        notes = last(pid(; settings...)).notes
+        @test any(note -> note.kind == :missing && occursin(Regex(why), note.message), notes)
+    end
+    # Back-calculation changes an integral in Simulink, even if its gain is 0.
+    windup = (; LimitOutput = "on", AntiWindupMode = "back-calculation", I = "0")
+    @test occursin("integral gain is 0", only(last(pid(; windup...)).notes).message)
+    @test isempty(last(pid(; windup..., InitialConditionForIntegrator = "1")).notes)
+    @test first(pid(; LimitOutput = "on", AntiWindupMode = "back-calculation", Kb = "0")).blocks[2].anti_windup == "none"
+
+    notes = last(library("dspsigops/Sample and Hold", 1; latchinput = "on")).notes
+    @test any(note -> note.kind == :missing && occursin("latchinput", note.message), notes)
+    # `const` is a word of Julia, so it needs `var`.
+    model, _ = library("simulink/Logic and Bit Operations/Compare To Constant", 1; relop = "~=", var"const" = "2")
+    @test model.blocks[2].expression == "a != 2"
+end
+
 @testset "expressions of MATLAB" begin
     for (matlab, here) in ("2" => "2", ".5e-3" => "0.0005", "1d3" => "1000", "Kp" => "Kp",
         "Kp*[1 2 3]" => "Kp * [1, 2, 3]", "[1 -2; 3 4]" => "[1, -2; 3, 4]", "[a -b]" => "[a, -b]",
@@ -120,7 +372,7 @@ end
 end
 
 @testset "a model of a few blocks" begin
-    parts = (block(1, "Step", "Set point"; Time = "0", Position = "[40, 40, 70, 70]"),
+    parts = (block(1, "Step", "Set point"; Time = "0", SampleTime = "0", Position = "[40, 40, 70, 70]"),
         block(2, "Gain", "1st gain"; Gain = "2*Kp", Position = "[200, 40, 230, 70]", BlockMirror = "on"),
         block(3, "Gain", "1st  gain"; Gain = "Kp"), block(4, "Terminator"),
         line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
@@ -164,8 +416,9 @@ end
 
     # Each setting that would give other results without a word is refused, with the reason.
     for (type, settings, why) in (
-        ("UnitDelay", (; SampleTime = "-1"), "inherited"), ("ZeroOrderHold", (; SampleTime = "[1 0.1]"), "offset"),
-        ("Integrator", (; InitialConditionSource = "external"), "InitialConditionSource"),
+        ("ZeroOrderHold", (; SampleTime = "[1 0.1]"), "offset"),
+        ("DiscreteIntegrator", (; SampleTime = "0.1", InitialConditionSource = "external"), "InitialConditionSource"),
+        ("Integrator", (; ExternalReset = "level"), "ExternalReset"),
         ("Math", (; Operator = "conj"), "conj"), ("Reference", (; SourceBlock = "simulink/PID"), "simulink/PID"),
         ("DiscretePulseGenerator", (; PulseType = "Time based", PhaseDelay = "1"), "phase delay"))
         refused = last(import_small(block(1, type; settings...))).notes
@@ -189,9 +442,111 @@ end
     remarks = [note.block for note in report.notes if occursin("number", note.message)]
     @test sort(remarks) == ["f", "other"]
     @test model.drawing.document["variables"] == Dict("K" => 3, "G" => [2, -3])
+    # A Boolean control signal makes Simulink ignore the threshold, also behind other blocks.
+    function switch(source, criteria, threshold)
+        model, report = import_small(source, block(2, "UnitDelay"; SampleTime = "0.1"), line(1, "2#in:1"),
+            block(3, "Switch", "s"; Criteria = criteria, Threshold = threshold), line(2, "3#in:2"))
+        part = model.blocks[model.numbers["s"]]
+        return part isa Embody.Switch ? part.threshold : part.expression, any(note -> occursin("Boolean", note.message), report.notes)
+    end
+    logic, number = block(1, "Logic"; Operator = "NOT"), block(1, "Constant")
+    @test switch(logic, "u2 &gt;= Threshold", "0") == (0.5, false)
+    @test switch(logic, "u2 &gt; Threshold", "1") == (0.5, false)
+    @test switch(logic, "u2 &gt;= Threshold", "1") == (1, false)
+    @test switch(number, "u2 &gt;= Threshold", "0") == (0, false)
+    @test switch(block(1, "Constant"; Value = "true"), "u2 &gt;= Threshold", "0") == (0.5, false)
+    @test switch(block(1, "Logic"; Operator = "NOT", OutDataTypeStr = "uint8"), "u2 &gt;= Threshold", "0") == (0, false)
+    unknown = block(1, "S-Function"; inside = "<PortCounts in=\"0\" out=\"1\"/>")
+    @test switch(unknown, "u2 &gt;= Threshold", "0") == (0, true)
+    @test switch(unknown, "u2 &gt;= Threshold", "0.5") == (0.5, false)
     # An open input gets 0, as in Simulink.
     model, report = import_small(block(1, "Gain"))
     @test model.names == ["Gain", "Gain_zero"] && occursin("not connected", only(report.notes).message)
+end
+
+# The sample times that the importer works out, by the name of each block.
+function sample_times(path; variables...)
+    given = Dict{String, Any}(string(name) => value for (name, value) in pairs(variables))
+    im = Embody.SimulinkImporter(Embody.read_simulink(path), given, nothing)
+    times, found = Embody.work_out_times(im), Dict{String, Any}()
+    function visit(system, path)
+        for block in system.blocks
+            haskey(times, block.settings) && (found[path * block.name] = times[block.settings])
+            block.inner === nothing || visit(block.inner, path * block.name * "/")
+        end
+    end
+    visit(im.file.top, "")
+    return found
+end
+
+@testset "the same sample times as Simulink, from $file" for file in ("times_variable", "times_fixed")
+    found, compared = sample_times(joinpath(FOLDER, "$file.slx"); T = 0.35), 0
+    for line in readlines(joinpath(FOLDER, "$file.csv"))
+        name, kind, period = split(line, ',')
+        haskey(found, name) || continue         # it only passes on signals
+        time = found[name]
+        same = string(time.kind) == kind && (kind != "discrete" || Float64(time.period) ≈ parse(Float64, period))
+        same || @info "different from Simulink" name kind period time
+        @test same
+        compared += 1
+    end
+    @test compared >= 35
+end
+
+@testset "inherited sample times" begin
+    hold(id, name, time) = block(id, "ZeroOrderHold", name; SampleTime = time)
+    delay(id, name = "delay") = block(id, "UnitDelay", name; SampleTime = "-1")
+    sine(id, name = "sine"; time = "0") = block(id, "Sin", name; SampleTime = time)
+    period(model, name = "delay") = Float64(model.blocks[model.numbers[name]].rate.period)
+
+    # The expression is kept, so the block still follows the variable.
+    parts = (sine(1), hold(2, "hold", "2*T"), block(3, "Gain"), delay(4), line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
+    model, report = import_small(parts...; T = 0.1)
+    @test isempty(report.notes) && period(model) == 0.2
+    @test model.drawing.document["blocks"][4]["period"] == Dict("expr" => "2 * T")
+    out = simulate(model; stop = 1)
+    @test out["delay.out"][end] ≈ sin(0.8) atol = 1e-6
+    @test_throws "`T`" import_small(parts...)
+
+    # Behind a continuous signal, it depends on the whole model, and the report says so.
+    model, report = import_small(sine(1), delay(2), hold(3, "a", "0.3"), hold(4, "b", "0.2"),
+        line(1, "2#in:1"), line(1, "3#in:1"), line(1, "4#in:1"))
+    @test period(model) == 0.1 && occursin("0.1 s", only(report.notes).message) && only(report.notes).kind == :different
+    # A variable that only matters for this is asked for as well, but not without need.
+    base = (sine(1), delay(2), line(1, "2#in:1"), line(1, "3#in:1"))
+    @test_throws "`T`" import_small(base..., block(3, "Gain"; SampleTime = "T"))
+    @test import_small(sine(1), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1")) isa Tuple
+    # A block that may have a sample time is named.
+    unknown = block(3, "S-Function", "code"; inside = "<PortCounts in=\"1\" out=\"1\"/>")
+    notes = last(import_small(base..., unknown)).notes
+    @test any(note -> note.block == "delay" && occursin("`code`", note.message), notes)
+
+    # What cannot be known is refused.
+    for (parts, why) in (
+        ((base[1], unknown, delay(2), line(1, "3#in:1"), line(3, "2#in:1")), "`code` is not converted"),
+        ((sine(1), hold(3, "hold", "[0.2 0.1]"), delay(2), line(1, "3#in:1"), line(3, "2#in:1")), "offset"),
+        ((block(1, "Constant"), delay(2), line(1, "2#in:1"), hold(3, "a", "0.3"), hold(4, "b", "0.2")), "several sample times"),
+        ((sine(1), hold(3, "a", "0.3"), hold(4, "b", "0.2"), block(5, "Mux"; Inputs = "2"), block(6, "Demux"; Outputs = "2"), delay(2),
+            line(1, "3#in:1"), line(1, "4#in:1"), line(3, "5#in:1"), line(4, "5#in:2"), line(5, "6#in:1"), line(6, "2#in:1")), "splits"))
+        notes = last(import_small(parts...)).notes
+        @test any(note -> note.block == "delay" && note.kind == :missing && occursin(why, note.message), notes)
+    end
+
+    # A source gets the sample time of its users, but runs all the time here.
+    model, report = import_small(sine(1; time = "-1"), hold(2, "hold", "0.2"), line(1, "2#in:1"))
+    @test only(report.notes).block == "sine" && occursin("every `0.2` seconds", only(report.notes).message)
+    # Library blocks pass on sample times too.
+    compare = block(3, "Reference", "compare"; SourceBlock = "simulink/Logic and Bit Operations/Compare\nTo Constant")
+    model, _ = import_small(sine(1), hold(2, "hold", "0.2"), compare, delay(4), line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
+    @test period(model) == 0.2
+    # A PID controller keeps its settings in a part of its own.
+    pid(domain) = block(3, "Reference", "pid"; SourceBlock = "simulink/Continuous/PID Controller",
+        inside = "<InstanceData><P Name=\"TimeDomain\">$domain</P><P Name=\"SampleTime\">-1</P></InstanceData>")
+    for (domain, expected) in ("Continuous-time" => 0.1, "Discrete-time" => 0.2)
+        model, _ = import_small(sine(1), hold(2, "hold", "0.2"), hold(5, "other", "0.3"), pid(domain), delay(4),
+            line(1, "2#in:1"), line(1, "5#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
+        @test period(model) == expected
+    end
 end
 
 @testset "subsystems" begin
@@ -255,6 +610,21 @@ hex(path) = bytes2hex(read(path))
         status, answer = call("", "", Dict("K" => "2"); action = "read_parameters", :text => "a = K*G; b = [1 2; 3 4]; c = d;")
         @test status == 200 && answer["values"] == Dict("a" => "8", "b" => "[1.0, 2.0; 3.0, 4.0]")
         @test occursin("`d`", answer["unclear"]["c"]) && isempty(answer["unused"])
+        # The files beside the model are used if it is in the current folder of Julia, and there is only one.
+        Core.eval(workspace, :(double(u) = 2u))
+        sent = hex(small_model(block(1, "Constant") * block(2, "MATLABFcn", "f"; MATLABFcn = "other") * line(1, "2#in:1")))
+        mktempdir() do folder
+            cd(folder) do
+                @test occursin("did not find the folder", only(call("b.slx", sent)[2]["notes"])["message"])
+                inside = mkdir(joinpath(folder, "models"))
+                write(joinpath(inside, "b.slx"), hex2bytes(sent))
+                write(joinpath(inside, "importer.toml"), "[functions]\nother = \"double\"")
+                status, answer = call("b.slx", sent)
+                @test isempty(answer["notes"]) && answer["document"]["blocks"][2]["function"] == "double"
+                write(joinpath(folder, "b.slx"), hex2bytes(sent))
+                @test occursin("did not find the folder", only(call("b.slx", sent)[2]["notes"])["message"])
+            end
+        end
         @test call("a.mdl", content)[1] == 400
         @test call("a.slx", "zz")[1] == 400
         @test occursin("not a ZIP", call("a.slx", "00ff")[2]["error"])

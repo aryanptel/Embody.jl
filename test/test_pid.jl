@@ -140,7 +140,63 @@ end
     end
 end
 
+@testset "reset and starting values" begin
+    # The integral starts at x0, and the filter state at filter_x0.
+    pid = PID(2, 3, 0.5; filter = 20, x0 = 0.7, filter_x0 = -0.2)
+    @test check_block(pid)
+    result = simulate(build(["e" => Constant(1), "c" => pid], ["e.out" => "c.in"]); stop = 2)
+    @test result["c.out"] ≈ (@. 2.7 + 3 * result.time + 20 * 0.7 * exp(-20 * result.time)) atol = 1e-5
+
+    # The same from inputs. Those count only at the start and at a reset. The reset signal rises at 1 and falls at 2.
+    function run(reset, start_inputs; period = 0, options...)
+        blocks = ["e" => Constant(1), "t" => Clock(), "on" => Step(time = 1), "off" => Step(time = 2), "r" => Sum("+-"),
+            "c" => PID(0, 3, 0; reset, start_inputs, period, x0 = 0.5)]
+        wires = ["e.out" => "c.in", "on.out" => "r.in1", "off.out" => "r.in2"]
+        reset == "none" || push!(wires, "r.out" => "c.reset")
+        start_inputs == "none" || push!(wires, "t.out" => "c.x0")
+        return simulate(build(blocks, wires); stop = 3, options...)
+    end
+    for period in (0, 0.1), (reset, last_reset) in ("none" => 0, "rising" => 1, "falling" => 2, "either" => 2)
+        ends(start_inputs) = run(reset, start_inputs; period)["c.out"][end]
+        @test ends("none") ≈ 0.5 + 3 * (3 - last_reset) atol = 1e-6
+        @test ends("integral") ≈ last_reset + 3 * (3 - last_reset) atol = 1e-6
+    end
+    # A sampled block already gives the starting value in the sample of the reset.
+    result = run("rising", "integral"; period = 0.1)
+    @test result["c.out"][findlast(<=(1 + 1e-9), result.time)] ≈ 1
+
+    # Both inputs, for a vector, and the filter alone.
+    for period in (0, 0.1)
+        inputs = ["e" => Constant([1.0, 2.0]), "i" => Constant([3.0, 4.0]), "f" => Constant([0.1, 0.2])]
+        both = PID(1, 2, 0.5; start_inputs = "both", size = (2,), period, filter = 10)
+        @test check_block(both)
+        result = simulate(build([inputs; "c" => both], ["e.out" => "c.in", "i.out" => "c.x0", "f.out" => "c.filter_x0"]); stop = 1)
+        gain = period == 0 ? 10 : 5
+        @test result["c.out"][1, :] ≈ [1 + 3 + gain * 0.4, 2 + 4 + gain * 0.8]
+        filter = PID(1, 0, 0.5; start_inputs = "filter", size = (2,), period, filter = 10)
+        result = simulate(build([inputs; "c" => filter], ["e.out" => "c.in", "f.out" => "c.filter_x0"]); stop = 1)
+        @test result["c.out"][1, :] ≈ [1 + gain * 0.4, 2 + gain * 0.8]
+    end
+
+    # A run that goes on from an earlier one keeps its states, whatever the inputs say.
+    for period in (0, 0.1), start_inputs in ("none", "integral")
+        blocks = ["e" => Constant(1), "t" => Constant(9), "r" => Constant(1),
+            "c" => PID(0, 3, 0; reset = "rising", start_inputs, period, x0 = 0.5)]
+        wires = ["e.out" => "c.in", "r.out" => "c.reset"]
+        start_inputs == "none" || push!(wires, "t.out" => "c.x0")
+        model = build(blocks, wires)
+        first_run = simulate(model; stop = 1)
+        second = simulate(model; stop = 2, from = first_run)
+        @test second["c.out"][1] ≈ first_run["c.out"][end] atol = 1e-6
+    end
+    @test check_block(PID(1, 2, 0.1; reset = "rising", start_inputs = "both"))
+    @test check_block(PID(1, 2, 0.1; reset = "either", start_inputs = "both", period = 0.1, size = (3,)))
+end
+
 @testset "mistakes" begin
+    @test_throws "starting values" PID(1; x0 = Inf)
+    @test_throws "`start_inputs`" PID(1; start_inputs = "all")
+    @test_throws "`reset`" PID(1; reset = "level")
     @test_throws "gains must be finite" PID(Inf)
     @test_throws "filter must be positive" PID(1; filter = 0)
     @test_throws "unless the block is sampled" PID(1, 0, 1; filter = Inf)

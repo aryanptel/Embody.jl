@@ -84,16 +84,84 @@ Common blocks, their connections, positions and subsystems are converted. Always
 | Simulink feature | What happens |
 |---|---|
 | Sources, maths, logic, switches, limits, lookup tables with 1 or 2 inputs | Converted |
-| Continuous and discrete integrators, transfer functions, state space, delays | Converted if the sample time is a number |
+| Continuous and discrete integrators, transfer functions, state space, delays | Converted. An inherited sample time (-1) is worked out as Simulink does |
 | Subsystems, `Goto` and `From`, `Mux`, `Demux`, `Selector`, scopes | Converted |
 | Expressions such as `Kp*[1 2 3]` and `Fcn` formulas | Translated. Functions such as `eye` or `zeros` are not |
-| Inherited sample times, library blocks such as PID Controller, masks, enabled and triggered subsystems | Empty subsystem |
-| S-functions, MATLAB Function blocks, Stateflow, Simscape | Empty subsystem |
+| Library blocks: PID Controller, Compare To Constant, Compare To Zero, S-R Flip-Flop, Sample and Hold | Converted. The last two become subsystems |
+| MATLAB Function and Interpreted MATLAB Function blocks | Converted if the code has only simple assignments, or if you name a Julia function for it, see [below](#matlab-functions) |
+| Manual Switch | A subsystem. Its constant `position` is 1 for the first input, and 0 for the second |
+| Simulation Pace | A constant 0. Tick **Real time** in the editor instead |
+| Other library blocks, masks, enabled and triggered subsystems | Empty subsystem |
+| Simple Stateflow charts | A subsystem, see [below](#state-charts) |
+| S-functions, other Stateflow charts, Simscape | Empty subsystem |
 | Solver settings | Only the stop time is used |
 | Files in the older `.mdl` format | Save them as `.slx` in Simulink first |
 
 Simulink works out the size of each signal and copies a single number to all elements of a vector. Where a block here cannot do that,
 the importer adds a `Mux`. An input without a connection gets a `Constant` of 0, as in Simulink.
+
+### MATLAB functions
+
+MATLAB functions become a `Formula` if they only assign values to variables and work on each element, such as:
+
+```matlab
+function y = nan2zero(u)
+y = u;
+y(isnan(y)) = 0;
+end
+```
+
+An Interpreted MATLAB Function block calls a function in a file of its own, which must be in the folder of the model.
+
+Code with `if`, loops, matrix products or other functions is not converted. Write such a function in Julia, in a file with its name
+in the folder of the model, such as `publish.jl` for `publish`. It goes before the code of MATLAB. Run the file before the import:
+
+```julia
+include("publish.jl")
+model, report = import_simulink("winch.slx")
+```
+
+Embody does not run the file itself, because opening a model never runs code that came with it. If you forget it, the report shows
+the line to type.
+
+If the function has another name in Julia, or several outputs, tell that in a file `importer.toml` in the same folder. It counts for
+all models there, and goes before the other files:
+
+```toml
+[functions]
+publish = "send_to_display"                                  # function of MATLAB = function of Julia
+estimate = { function = "my_estimate", outputs = "x[3], ok" }
+```
+
+The block then becomes a [`JuliaFunction`](#your-own-calculations) with that name. It needs the function each time
+you load the model. Scalars arrive as numbers, and vectors as arrays. Without `outputs`, there is one
+output. Its size is the setting `OutputDimensions` of the block, or that of the largest input. The solver may call the function many
+times for each step, so a function that sends or writes something does so more often than in Simulink.
+
+A browser does not tell the editor where an `.slx` file is. The editor looks for it in the current folder of Julia and the folders
+inside it, and beside the model that it opened first. If it is not there, `cd` to its folder, or use `import_simulink`.
+
+### State charts
+
+A Stateflow chart is converted if it is simple:
+
+- Its states are side by side, or inside of parallel states, but not nested any deeper.
+- Its arrows have an input event, a condition, or both, such as `start[speed > 2]`.
+- Its outputs are set by assignments. A state can set constants when it is entered: `entry: y = 2`. A parallel state without states
+  inside can set values all the time: `during: y = in(cycling.reel_out)*2`.
+
+It becomes a subsystem that remembers the number of the active state in a `UnitDelay`, and has a `Formula` with the name of each event
+that gives the next state. The numbers follow the order of the states in the file. The chart runs at its sample time. If its events
+come from continuous signals, Simulink runs it at each step of the solver, but here it gets a fixed period, which the report tells.
+
+Junctions, actions on arrows, local variables, timers such as `after(3, sec)`, and functions are not supported. The report then says
+what is in the way.
+
+### Sample times
+
+A block with an inherited sample time gets the one of its input signals, or of the blocks that use its output. Behind a continuous
+signal, it depends on the solver settings and on all other sample times of the model. The report then tells the value; set it in
+Simulink if you need another. If the file does not determine the sample time, the block becomes an empty subsystem.
 
 To check an important model, compare its results with those of Simulink.
 

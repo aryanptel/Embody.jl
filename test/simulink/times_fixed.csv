@@ -1,0 +1,59 @@
+after atomic,discrete,0.7
+after constant,discrete,0.5
+after continuous,discrete,0.05
+after from,discrete,0.7
+after gain with time,discrete,0.7
+after limiter,discrete,0.5
+after multiples,discrete,0.35
+after mux,discrete,0.35
+after no multiples,discrete,0.05
+after plain,discrete,0.7
+after state,discrete,0.05
+after timed,discrete,0.35
+atomic,discrete,0.7
+atomic/in,discrete,0.7
+atomic/inner,discrete,0.7
+atomic/out,discrete,0.7
+c,continuous,0
+constant delay,discrete,0.5
+constant gain,discrete,0.5
+constant hold,discrete,0.5
+delay,discrete,0.35
+from,discrete,0.7
+gain,discrete,0.35
+gain with time,discrete,0.7
+goto,discrete,0.7
+h35,discrete,0.35
+h50,discrete,0.5
+h70,discrete,0.7
+hold,discrete,0.35
+integrator,discrete,0.35
+k,constant,Inf
+limiter,discrete,0.5
+lonely delay,discrete,0.05
+loop delay,discrete,0.7
+loop gain,discrete,0.7
+loop sum,discrete,0.7
+multiples,discrete,0.35
+mux,discrete,0.7
+no multiples,discrete,0.05
+plain,discrete,0.7
+plain/in,discrete,0.7
+plain/inner,discrete,0.7
+plain/out,discrete,0.7
+second delay,discrete,0.5
+second source,discrete,0.5
+second sum,discrete,0.5
+source,discrete,0.7
+source delay,discrete,0.7
+source gain,discrete,0.7
+source hold,discrete,0.7
+state,continuous,0
+state space,discrete,0.35
+timed,discrete,0.35
+timed/in,discrete,0.35
+timed/inner,discrete,0.35
+timed/out,discrete,0.35
+transfer,discrete,0.35
+with constant,discrete,0.5
+with continuous,continuous,0

@@ -148,6 +148,28 @@ end
     @test exactly(model; stop = 1)["x.out"][end] ≈ 0.4 atol = 1e-9
 end
 
+@testset "integrator that starts from an input" begin
+    for (reset, expected) in ("none" => 4 + 3, "rising" => 5 + 2)
+        blocks = ["one" => Constant(1), "t" => Clock(), "four" => Constant(4), "x0" => Sum("++"), "s" => Step(time = 1),
+            "x" => Integrator(; reset, start = "input")]
+        wires = ["one.out" => "x.in", "t.out" => "x0.in1", "four.out" => "x0.in2", "x0.out" => "x.x0"]
+        reset == "none" || push!(wires, "s.out" => "x.reset")
+        result = exactly(build(blocks, wires); stop = 3)
+        @test result["x.out"][1] == 4
+        @test result["x.out"][end] ≈ expected atol = 1e-9
+    end
+    # The limits hold for the starting value too, and it can be a vector.
+    model = build(["u" => Constant([-1, -1]), "x0" => Constant([9, 0]),
+            "x" => Integrator([0, 0]; start = "input", lower = -0.5, upper = 2)],
+        ["u.out" => "x.in", "x0.out" => "x.x0"])
+    result = exactly(model; stop = 1)
+    @test result["x.out"][1, :] == [2, 0] && result["x.out"][end, :] ≈ [1, -0.5]
+    # A run that goes on from an earlier one keeps the state.
+    @test simulate(model; stop = 2, from = result)["x.out"][1, :] ≈ [1, -0.5]
+    @test check_block(Integrator([1, 2]; start = "input", reset = "either"))
+    @test_throws "`start`" Integrator(; start = "somewhere")
+end
+
 @testset "switching is found exactly" begin
     # Integrals of signals with corners and jumps, with steps far longer than between them.
     integral(blocks, connections, from; stop) = simulate(

@@ -178,14 +178,33 @@ function sized_setting(c, name)
            fixed(c, name, value)
 end
 
-"The sample time, which must be a number."
+"The sample time, which must be a number, or -1 for the one that Simulink works out."
 function period_setting(c, name = "SampleTime")
-    value = value_of(c, name)
-    value isa AbstractVector && length(value) == 2 && throw(ArgumentError("its sample time has an offset"))
-    value = as_signal(value)
+    value = as_signal(value_of(c, name))
     value isa Real && value > 0 && isfinite(value) && return setting(c, name)
-    throw(ArgumentError(value == -1 ? "its sample time is inherited; set it in Simulink to a number" :
-                        "its sample time is `$(text_of(c, name))`"))
+    first(value) == -1 && return inherited_period(c)
+    value isa AbstractVector && length(value) == 2 && last(value) != 0 && throw(ArgumentError("its sample time has an offset"))
+    time = c.importer.times[c.block.settings]
+    time.kind == :discrete && return fixed(c, name, Float64(time.period))       # such as `[0.1 0]`
+    throw(ArgumentError("its sample time is `$(text_of(c, name))`"))
+end
+
+function inherited_period(c)
+    time = c.importer.times[c.block.settings]
+    if !isempty(time.absent)
+        foreach(name -> get!(c.importer.absent, name, c.path), time.absent)
+        throw(ArgumentError("there is no value for $(quoted_list(time.absent))"))
+    end
+    time.kind == :discrete || throw(ArgumentError("its sample time is inherited, " * (
+        time.kind == :offset ? "and has an offset: `$(time.text)`" :
+        time.kind == :unknown ? "but cannot be worked out: $(time.text)" : "but is $(time.kind)")))
+    if time.shared
+        others = c.importer.unsure
+        push!(c.remarks, "no signal gives it a sample time, so it gets the $(time.text) s that follow from the solver settings " *
+                         "and the other sample times of the model" * (isempty(others) ? "" :
+            "; this is wrong if one of these blocks has a sample time: $(quoted_list(sort(others)))"))
+    end
+    return written(c, time.text)
 end
 
 entry(type; settings...) = Dict{String, Any}("type" => type,
@@ -411,9 +430,18 @@ function convert_switch(c)
     data, control = c.sizes[[1, 3]], c.sizes[2]
     control == () || throw(ArgumentError("its middle input is a vector"))
     criteria = text_of(c, "Criteria")
+    criteria == "u2 ~= 0" || need(c, "Criteria", "u2 >= Threshold", "u2 > Threshold")
+    if criteria != "u2 ~= 0"
+        limits = as_signal(value_of(c, "Threshold"))
+        # With these thresholds it passes the first input at 1, and not at 0.
+        is_usual = criteria == "u2 >= Threshold" ? all(x -> 0 < x <= 1, limits) : all(x -> 0 <= x < 1, limits)
+        boolean = get(c.importer.booleans, c.block.settings, :no)
+        boolean == :yes && !is_usual && return each_element(c, "Switch"; threshold = 0.5)
+        boolean == :unknown && !is_usual && push!(c.remarks,
+            "Simulink ignores its threshold if its middle input is Boolean, which the importer cannot tell")
+    end
     criteria == "u2 >= Threshold" && return each_element(c, "Switch"; threshold = setting(c, "Threshold"))
     criteria == "u2 ~= 0" && return formula(c, (a, b, d) -> "$b != 0 ? $a : $d")
-    need(c, "Criteria", "u2 > Threshold")
     threshold = in_formula(c, "Threshold", ["a", "b", "c"])
     return formula(c, (a, b, d) -> "$b > $threshold ? $a : $d")
 end
@@ -446,7 +474,6 @@ function limits_of(c)
 end
 
 function check_integrator(c)
-    need(c, "InitialConditionSource", "internal")
     need(c, "ExternalReset", "none", "rising", "falling", "either")
     need(c, "ShowSaturationPort", "off")
     need(c, "ShowStatePort", "off")
@@ -455,12 +482,15 @@ end
 function convert_integrator(c)
     check_integrator(c)
     get(c.block.settings, "WrapState", "off") == "off" || throw(ArgumentError("its state wraps around"))
-    return entry("Integrator"; x0 = sized_setting(c, "InitialCondition"),
-        reset = text_of(c, "ExternalReset"), limits_of(c)...)
+    from_input = is_set(c, "InitialConditionSource", "external")
+    size = first(c.sizes)
+    return entry("Integrator"; x0 = !from_input ? sized_setting(c, "InitialCondition") : size == () ? 0.0 : plain(zeros(size)),
+        start = from_input ? "input" : nothing, reset = text_of(c, "ExternalReset"), limits_of(c)...)
 end
 
 function convert_discrete_integrator(c)
     check_integrator(c)
+    need(c, "InitialConditionSource", "internal")
     methods = Dict("Integration: Forward Euler" => "forward", "ForwardEuler" => "forward",
         "Integration: Backward Euler" => "backward", "BackwardEuler" => "backward",
         "Integration: Trapezoidal" => "trapezoidal", "Trapezoidal" => "trapezoidal")
@@ -605,13 +635,26 @@ const TIMED_BLOCKS = ("ZeroOrderHold", "UnitDelay", "DiscreteIntegrator", "Discr
     "DiscreteStateSpace", "Constant", "Scope", "ToWorkspace", "DiscretePulseGenerator", "Inport", "Outport")
 
 # What is different in every block with these settings.
-function general_remarks!(c)
+function general_remarks!(c, entry)
     settings = c.block.settings
-    if haskey(settings, "SampleTime") && !(c.block.type in TIMED_BLOCKS)
+    # A formula without any name gives the same all the time.
+    is_fixed = entry["type"] == "Formula" && !occursin(r"[a-z]", entry["expression"])
+    if c.block.type == "MATLAB Function" && !is_fixed && get(settings, "SystemSampleTime", "-1") != "-1"
+        push!(c.remarks, "it runs all the time, not every `$(settings["SystemSampleTime"])` seconds; add a ZeroOrderHold if that matters")
+    end
+    if haskey(settings, "SampleTime") && !is_fixed && !(c.block.type in TIMED_BLOCKS || c.block.type in PID_LIBRARY || entry["type"] == "Constant")
         time = settings["SampleTime"]
         time in ("-1", "0", "inf", "[0 0]", "[0, 0]") || push!(c.remarks,
             "it runs all the time, not every `$time` seconds; add a ZeroOrderHold if that matters")
     end
+    time = get(c.importer.times, settings, nothing)
+    if time !== nothing && time.kind == :discrete && !time.shared && get(settings, "SampleTime", "-1") == "-1"
+        c.block.type in ("Step", "Sin") && push!(c.remarks,
+            "it runs all the time, but every `$(time.text)` seconds in Simulink; add a ZeroOrderHold if that matters")
+        c.block.type == "RateLimiter" && push!(c.remarks,
+            "it changes all the time, but every `$(time.text)` seconds in Simulink; add a ZeroOrderHold if that matters")
+    end
+    startswith(c.block.type, "simulink/Logic") && return       # these give 0 or 1, whatever the type
     for name in ("OutDataTypeStr", "OutputDataTypeScalingMode")
         type = get(settings, name, "")
         occursin(r"int\d|fixdt|single|half", type) && push!(c.remarks,

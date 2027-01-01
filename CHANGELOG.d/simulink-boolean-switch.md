@@ -1,0 +1,1 @@
+- `import_simulink` converts a `Switch` with a Boolean middle input correctly: Simulink® then ignores its threshold

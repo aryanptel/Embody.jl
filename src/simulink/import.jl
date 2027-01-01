@@ -43,6 +43,12 @@ mutable struct SimulinkImporter
     workspace::Union{Nothing, Module}
     absent::Dict{String, String}        # variables without a value => a block that uses each
     tags::Dict{String, Dims}            # sizes of the signals with a global tag
+    times::IdDict{Any, Any}             # settings of a block => its `BlockTime`
+    unsure::Vector{String}              # blocks that may have a sample time that the file does not show
+    booleans::IdDict{Any, Symbol}       # settings of a `Switch` => whether its middle input is Boolean
+end
+function SimulinkImporter(file, variables, workspace)
+    SimulinkImporter(file, variables, workspace, Dict(), Dict(), IdDict(), [], IdDict())
 end
 
 function look_up(im::SimulinkImporter, name)
@@ -66,8 +72,20 @@ save_model("winch.toml", model)
 The values are stored in the model as its variables, so it does not follow later changes at the prompt.
 
 A block without a counterpart becomes an empty subsystem with the same ports. Fill it in the
-editor, or in Julia code, before you simulate the model. Not supported are Stateflow, S-functions, MATLAB
-code, Simscape, and files in the older `.mdl` format.
+editor, or in Julia code, before you simulate the model. Not supported are S-functions, Simscape,
+and files in the older `.mdl` format. Stateflow charts are converted if they are simple.
+
+MATLAB functions are converted if they have only simple assignments that work on each element, such as
+`y = 2*u` or `y(isnan(y)) = 0`. Those in files of their own must be in the folder of the model. For any other
+function, such as `lookup`, write a Julia function with the same name in a file `lookup.jl` in that folder, and `include`
+it before the import. Such a block becomes a [`JuliaFunction`](@ref). If the Julia function has another name, or several
+outputs, tell that in a file `importer.toml` in that folder:
+
+```toml
+[functions]
+lookup = "my_lookup"        # the function of MATLAB = the function of Julia
+filter3 = { function = "my_filter", outputs = "y[3], ok" }
+```
 
 Names are changed where needed: `Rate Limiter` becomes `Rate_Limiter`.
 """
@@ -88,7 +106,7 @@ end
 
 # The model and the report, or only the variables in `absent` that have no value, each with a block that uses it.
 function convert_simulink(file::SimulinkFile, file_name, given, workspace)
-    im = SimulinkImporter(file, copy(given), workspace, Dict(), Dict())
+    im = SimulinkImporter(file, copy(given), workspace)
     level, absent = convert_top(im), Dict{String, String}()
     # A block stops at its first variable without a value. So give those any value, to find the others.
     while !isempty(im.absent)
@@ -118,6 +136,7 @@ end
 
 # The sizes behind a global tag are known only after a first round.
 function convert_top(im)
+    im.times = work_out_times(im)
     for _ in 1:10
         before = copy(im.tags)
         level = convert_system(im, im.file.top, Dims[], "", "")
@@ -168,7 +187,7 @@ is_left_out(block::SimulinkBlock) = block.type == "Terminator" || get(block.sett
 const INPUTS_IF_NOT_GIVEN = Dict("Inport" => 0, "Constant" => 0, "Ground" => 0, "Step" => 0, "Sin" => 0,
     "Clock" => 0, "SignalGenerator" => 0, "DiscretePulseGenerator" => 0, "From" => 0,
     "Sum" => 2, "Product" => 2, "Logic" => 2, "RelationalOperator" => 2, "Switch" => 3,
-    "Lookup_n-D" => 2, "Mux" => 4)
+    "Lookup_n-D" => 2, "Mux" => 4, "ManualSwitch" => 2)
 
 """
 Convert a diagram whose inputs have the given sizes.
@@ -341,25 +360,40 @@ end
 # ---- One block ----
 
 function convert_block(im, block, sizes, controls, path, own_path)
+    block = library_block(block)
     c = Conversion(im, block, path, own_path, sizes, String[])
     try
-        block.inner !== nothing && return convert_subsystem(c)
+        block.inner !== nothing && !haskey(SIMULINK_BLOCKS, block.type) && return convert_subsystem(c)
         haskey(SIMULINK_BLOCKS, block.type) || throw(ArgumentError(unknown_block(block)))
-        isempty(controls) || throw(ArgumentError("it has an input `$(first(first(controls)))`"))
+        triggered = block.type in TRIGGERED_LIBRARY || has_trigger(block)
+        triggered || isempty(controls) || throw(ArgumentError("it has an input `$(first(first(controls)))`"))
         entry = SIMULINK_BLOCKS[block.type](c)
-        general_remarks!(c)
+        general_remarks!(c, entry)
         # Building it finds wrong values, and tells the ports.
-        built = build_block(entry, im.variables, im.workspace)
+        built = build_entry(im, entry)
         ports(list) = [string(port.name) => port.size for port in list]
         inputs = ports(inports(built))
+        own_controls = triggered ? [pop!(inputs)] : []       # the last one is the trigger
+        all(((_, size),) -> size == last(only(own_controls)), controls) || throw(ArgumentError(
+            "its trigger is a $(describe_size(last(only(controls)))), which its counterpart does not take"))
         block.type in ("Inport", "From") || fits(sizes, last.(inputs)) || throw(ArgumentError(
             "its inputs are $(join(describe_size.(sizes), ", ")), which its counterpart `$(entry["type"])` does not take"))
-        return ConvertedBlock(entry, inputs, [], ports(outports(built)), 1,
+        return ConvertedBlock(entry, inputs, own_controls, ports(outports(built)), 1,
             [ImportNote(path, block.type, :different, remark, own_path) for remark in c.remarks])
     catch err
         err isa Union{ArgumentError, DomainError, InexactError, DimensionMismatch} || rethrow()
         return empty_subsystem(c, controls, message_of(err))
     end
+end
+
+# A subsystem has blocks of its own, so it is built like a model.
+function build_entry(im, entry)
+    entry["type"] == "Subsystem" || return build_block(entry, im.variables, im.workspace)
+    problems = Problem[]
+    level = build_level(Dict("blocks" => [merge(entry, Dict("name" => "block"))]), "", "", im.variables, im.workspace,
+        Place(), problems)
+    isempty(problems) || throw(ArgumentError(first(problems).message))
+    return only(level.blocks)
 end
 
 function fits(given, needed)
@@ -376,10 +410,8 @@ end
 function convert_subsystem(c)
     block = c.block
     kind = get(block.settings, "SFBlockType", "NONE")
-    kind == "NONE" || throw(ArgumentError(kind == "Chart" ? "Stateflow charts are not supported" :
-                                          "`$kind` blocks are not supported"))
-    special = findfirst(inside -> inside.type in ("EnablePort", "TriggerPort", "ActionPort", "ForEach",
-        "WhileIterator", "ForIterator", "ResetPort"), block.inner.blocks)
+    kind == "NONE" || throw(ArgumentError("`$kind` blocks are not supported"))
+    special = findfirst(inside -> inside.type in CONDITIONAL_PORTS, block.inner.blocks)
     special === nothing || throw(ArgumentError(
         "subsystems with a `$(block.inner.blocks[special].type)` are not supported yet"))
     block.has_mask && throw(ArgumentError("it has a mask with values of its own"))

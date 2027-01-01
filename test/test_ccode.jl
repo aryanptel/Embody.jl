@@ -210,7 +210,11 @@ function sampled_blocks()
         for (k, (filter, antiWindup, size, line)) in enumerate((
             (100, "back-calculation", (), limits),
             (Inf, "clamping", V, limits), (20, "none", (), limits),
-            (50, "back-calculation", V, (upper = 0.5,)), (100, "clamping", (), ()))))...]
+            (50, "back-calculation", V, (upper = 0.5,)), (100, "clamping", (), ()))))...,
+        ("pid_$(reset)_$start_inputs$j$k" => PID(gains...; period = T, reset, start_inputs, size, x0, filter_x0 = 0.3, limits...)
+        for reset in Embody.RESETS for start_inputs in Embody.START_INPUTS
+        for (j, gains) in enumerate(((2, 3, 0.1), (1, 2), (1, 0, 0.1), (1,)))
+        for (k, (size, x0)) in enumerate((((), 0.4), (V, 0))))...]
 end
 
 # Names that C would not accept, a subsystem in a subsystem, tags, parts that nothing uses.

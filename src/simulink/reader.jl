@@ -25,18 +25,38 @@ struct SimulinkSystem
     wires::Vector{SimulinkWire}
 end
 
+# What `importer.toml` says about a function of MATLAB: a function of Julia, and its outputs if they are given there.
+struct FunctionChoice
+    name::String
+    outputs::Union{Nothing, String}
+end
+
+# A Stateflow® chart or a part of it, such as a state or a `transition`. `settings` has all values of the part, and the
+# states at the ends of an arrow as `src` and `dst`.
+struct ChartItem
+    kind::String
+    id::String
+    name::String
+    settings::Dict{String, String}
+    children::Vector{ChartItem}
+end
+
 struct SimulinkFile
     top::SimulinkSystem
     defaults::Dict{String, Dict{String, String}}    # type of block => setting => value
     solver::Dict{String, String}                    # such as `StopTime`
+    code::Dict{String, String}                      # path of a `MATLAB Function` block => its code
+    charts::Dict{String, ChartItem}                 # path of a chart => the chart
+    folder::Union{Nothing, String}                  # where the files of functions are, if that is known
+    functions::Dict{String, FunctionChoice}         # name in MATLAB => what the user wants instead
 end
 
 function read_simulink(path::AbstractString)
     isfile(path) || throw(ArgumentError("there is no file $(repr(path))"))
-    return read_simulink(path, read(path))
+    return read_simulink(path, read(path), dirname(abspath(path)))
 end
 # From the content of a file. `path` is only for messages, and shows the format.
-function read_simulink(path, content::Vector{UInt8})
+function read_simulink(path, content::Vector{UInt8}, folder = nothing)
     lowercase(last(splitext(path))) == ".mdl" && throw(ArgumentError(
         "$(repr(path)) has the old text format; open it in Simulink and save it as `.slx`"))
     parts = read_archive(path, content)
@@ -53,11 +73,40 @@ function read_simulink(path, content::Vector{UInt8})
     solver = Dict{String, String}()
     configurations = filter(name -> occursin(r"^simulink/configSet\d*\.xml$", name), keys(parts))
     for source in [diagram; [read_xml(parts, name) for name in sort!(collect(configurations))]]
-        for node in EzXML.findall("//P[@Name='StopTime' or @Name='Solver' or @Name='SolverName' or @Name='FixedStep']", source)
+        for node in EzXML.findall("//P[@Name='StopTime' or @Name='Solver' or @Name='SolverName' or @Name='FixedStep' or @Name='MaxStep' or @Name='StartTime']", source)
             get!(solver, attribute(node, "Name"), EzXML.nodecontent(node))
         end
     end
-    return SimulinkFile(read_system(top, parts, String[]), defaults, solver)
+    return SimulinkFile(read_system(top, parts, String[]), defaults, solver, read_charts(diagram, parts)..., folder, read_function_choices(folder))
+end
+
+# The code of `MATLAB Function` blocks, and the Stateflow charts. Both are charts with a number, and an instance tells which
+# block has it.
+function read_charts(diagram, parts)
+    sources = [diagram; [read_xml(parts, name) for name in sort!(collect(keys(parts))) if startswith(name, "simulink/stateflow")]]
+    found, code, charts = Dict{String, Any}(), Dict{String, String}(), Dict{String, ChartItem}()
+    for source in sources, chart in EzXML.findall("//chart[@id]", source)
+        scripts = EzXML.findall(".//P[@Name='script']", chart)
+        found[chart["id"]] = length(scripts) == 1 ? EzXML.nodecontent(only(scripts)) : read_chart_item(chart)
+    end
+    for source in sources, instance in EzXML.findall("//instance", source)
+        values = read_values(instance)
+        path, chart = plain_text(get(values, "name", "")), get(found, get(values, "chart", ""), nothing)
+        chart isa String && (code[path] = chart)
+        chart isa ChartItem && (charts[path] = chart)
+    end
+    return code, charts
+end
+
+function read_chart_item(node)
+    settings, children = read_values(node), ChartItem[]
+    for part in EzXML.eachelement(node)
+        kind = EzXML.nodename(part)
+        kind in ("src", "dst") && (settings[kind] = get(read_values(part), "SSID", ""))
+        kind == "props" && foreach(inside -> merge!(settings, read_values(inside)), EzXML.findall("array | .", part))
+        kind == "Children" && append!(children, read_chart_item.(EzXML.eachelement(part)))
+    end
+    return ChartItem(EzXML.nodename(node), attribute(node, "SSID"), attribute(node, "name"), settings, children)
 end
 
 function read_archive(path, content)
@@ -113,6 +162,9 @@ end
 
 function read_simulink_block(node, parts, inside)
     settings = read_values(node)
+    # The settings of a library block are in a part of their own in newer files.
+    instance = EzXML.findfirst("InstanceData", node)
+    instance === nothing || (settings = merge(read_values(instance), settings))
     system = EzXML.findfirst("System", node)
     inner = system === nothing ? nothing : read_system(system, parts, inside)
     counts = EzXML.findfirst("PortCounts", node)

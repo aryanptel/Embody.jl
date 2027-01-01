@@ -64,7 +64,7 @@ const UNKNOWN_MATLAB_FUNCTIONS = Set(split("zeros ones eye diag size length nume
     "pinv sum prod cumsum mean std interp1 interp2 rand randn randi struct cell single int8 int16 int32 int64 " *
     "uint8 uint16 uint32 uint64 fi fixdt logical isempty find any all real imag conj fix round log2 log1p expm1 " *
     "polyfit polyval roots poly repmat reshape kron norm trace cross dot tf ss zpk c2d d2c lqr place strcmp " *
-    "num2str str2num eval evalin get_param gcb gcbh isnan isinf bitand bitor"))
+    "num2str str2num eval evalin get_param gcb gcbh bitand bitor"))
 
 """
 Reads a MATLAB expression from its tokens. `name(name, indices)` gives the translation of a variable or one
@@ -79,14 +79,17 @@ end
 
 "A MATLAB expression in the form that a setting in Embody has."
 translate_matlab(text) = translate_matlab(plain_name, text)
-function translate_matlab(name, text)
+translate_matlab(name, text) = first(translate_parts(name, text))
+# The same with how strongly it holds together.
+function translate_parts(name, text)
     reader = MatlabReader(matlab_tokens(text), 1, name, 0)
-    result = first(read_matlab(reader, OR))
+    result = read_matlab(reader, OR)
     now(reader).kind == :end || throw(ArgumentError("cannot translate `$text`"))
     return result
 end
 
 function plain_name(name, indices)
+    name in ("isnan", "isinf") && throw(ArgumentError("the MATLAB function `$name`"))
     # Some names are allowed for variables in MATLAB, but are words of the language here, such as `begin`.
     Meta.parse(name; raise = false) isa Symbol || throw(ArgumentError("a variable cannot be named `$name` in Embody"))
     return isempty(indices) ? name : "$name[$(join(indices, ", "))]", WHOLE

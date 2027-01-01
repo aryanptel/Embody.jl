@@ -207,9 +207,10 @@ register_block!(Integrator; category = "Dynamics", summary = "Adds up its input 
     settings = [
         Setting("x0", :number, 0.0, "Starting value, which also sets the signal size";
             label = "Initial condition"),
-        limit_settings()..., reset_setting()],
-    build = (x0, lower, upper, reset) -> Integrator(x0; lower, upper, reset),
-    values = block -> (block.x0, block.lower, block.upper, string(block.reset)))
+        limit_settings()..., reset_setting(),
+        choice("start", "setting", STARTS, "Or adds an input for it", "Initial condition from")],
+    build = (x0, lower, upper, reset, start) -> Integrator(x0; lower, upper, reset, start),
+    values = block -> (block.x0, block.lower, block.upper, string(block.reset), block.start))
 
 register_block!(
     TransferFunction; category = "Dynamics", summary = "A linear system in powers of s",
@@ -472,12 +473,18 @@ register_block!(PID; category = "Control",
         choice("anti_windup", "back-calculation", ANTI_WINDUP,
             "How to stop the integral growing at a limit", "Anti-windup"),
         Setting("tracking", :number, 0.0, "For back-calculation, or 0 to choose it";
-            label = "Tracking gain (1/s)"), size_setting()],
-    build = (Kp, Ki, Kd, filter, period, lower, upper, antiWindup, tracking, size) -> PID(
-        Kp, Ki, Kd; filter, period, lower, upper, anti_windup = antiWindup, tracking, size),
+            label = "Tracking gain (1/s)"), size_setting(), reset_setting(),
+        Setting("x0", :number, 0.0, "Starting value, already multiplied by the integral gain"; label = "Initial integral"),
+        Setting("filter_x0", :number, 0.0, "Starting value of the derivative filter"; label = "Initial filter state"),
+        choice("start_inputs", "none", START_INPUTS, "Adds inputs that give these starting values",
+            "Initial values from inputs")],
+    build = (Kp, Ki, Kd, filter, period, lower, upper, antiWindup, tracking, size, reset, x0, filterX0, startInputs) -> PID(
+        Kp, Ki, Kd; filter, period, lower, upper, anti_windup = antiWindup, tracking, size,
+        reset, x0, filter_x0 = filterX0, start_inputs = startInputs),
     values = block -> (block.kp, block.ki, block.kd, block.filter,
         block.rate isa Periodic ? Float64(block.rate.period) : 0.0, block.lower, block.upper,
-        block.anti_windup, block.tracking, block.size))
+        block.anti_windup, block.tracking, block.size,
+        string(block.reset), block.x0, block.filter_x0, block.start_inputs))
 
 register_block!(
     TimeDelay; category = "Dynamics", summary = "Outputs its input from some time earlier",

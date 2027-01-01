@@ -193,7 +193,6 @@ end
     @test expression() == "-u[1]; -u[2]"
     why(name; settings...) = only(last(import_small(call(name; settings...))).notes).message
     @test occursin("no `other.m`", why("other")) && occursin("`OutputDimensions`", why("u(1)"; OutputDimensions = "2"))
-    @test occursin("runs all the time", why("u(1)"; SampleTime = "0.1"))
     # The editor sends only the model.
     result = Embody.convert_simulink(Embody.read_simulink("model.slx", read(small_model(call("other")))), "model.slx", Dict{String, Any}(), nothing)
     @test occursin("did not find the folder", only(result.report.notes).message)
@@ -448,7 +447,7 @@ end
         @test only(refused).kind == :missing && occursin(why, only(refused).message)
     end
     # What only differs a little is converted, with a remark.
-    remarks = last(import_small(block(1, "Constant"), block(2, "Gain"; SampleTime = "0.1", OutDataTypeStr = "int16"),
+    remarks = last(import_small(block(1, "Clock"), block(2, "Gain"; SampleTime = "[0.1 0.05]", OutDataTypeStr = "int16"),
         line(1, "2#in:1"))).notes
     @test length(remarks) == 2 && all(note -> note.kind == :different, remarks)
     # Formulas keep their variables, unless a name has another meaning here.
@@ -563,7 +562,8 @@ end
     # A variable that only matters for this is asked for as well, but not without need.
     base = (sine(1), delay(2), line(1, "2#in:1"), line(1, "3#in:1"))
     @test_throws "`T`" import_small(base..., block(3, "Gain"; SampleTime = "T"))
-    @test import_small(sine(1), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1")) isa Tuple
+    @test_throws "`T`" import_small(sine(1), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1"))
+    @test import_small(block(1, "Constant"), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1")) isa Tuple
     # A block that may have a sample time is named.
     unknown = block(3, "S-Function", "code"; inside = "<PortCounts in=\"1\" out=\"1\"/>")
     notes = last(import_small(base..., unknown)).notes
@@ -580,9 +580,9 @@ end
         @test any(note -> note.block == "delay" && note.kind == :missing && occursin(why, note.message), notes)
     end
 
-    # A source gets the sample time of its users, but runs all the time here.
+    # A source gets the sample time of its users.
     model, report = import_small(sine(1; time = "-1"), hold(2, "hold", "0.2"), line(1, "2#in:1"))
-    @test only(report.notes).block == "sine" && occursin("every `0.2` seconds", only(report.notes).message)
+    @test isempty(report.notes) && period(model, "sine_hold") == 0.2
     # Library blocks pass on sample times too.
     compare = block(3, "Reference", "compare"; SourceBlock = "simulink/Logic and Bit Operations/Compare\nTo Constant")
     model, _ = import_small(sine(1), hold(2, "hold", "0.2"), compare, delay(4), line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
@@ -617,6 +617,51 @@ end
         _, report = import_small(outside..., block(3, "SubSystem", "difference"; inside = special))
         @test occursin(type, only(report.notes).message)
     end
+end
+
+@testset "blocks with a sample time give the same results as Simulink" begin
+    model, report = import_simulink(joinpath(FOLDER, "sampled.slx"), nothing; T = 0.05)
+    @test isempty(report.notes)
+    # Only where the inputs may change in between: not at `second`, which gets its input from `gain`.
+    holds = filter(endswith("_hold"), model.names)
+    @test sort(holds) == ["gain_hold", "limit_hold", "loop_hold", "product_hold", "sine_hold", "sine_of_user_hold", "step_hold",
+        "two_rates_hold", "vector_hold"]
+    @test "square_hold" in model.blocks[model.numbers["part"]].model.names
+    for options in ((reltol = 1e-8, abstol = 1e-9, maxstep = 0.01), (method = "rk4", step = 0.005))
+        found = differences(model, simulate(model; stop = 5, options...), read_reference("sampled.csv")...)
+        @test length(found) == 18
+        for (signal, difference) in found
+            difference < 2e-3 || @info "different from Simulink" signal difference
+            @test difference < 2e-3
+        end
+    end
+end
+
+@testset "holds for blocks with a sample time" begin
+    clock = block(1, "Clock")
+    gain(id, name; settings...) = block(id, "Gain", name; settings...)
+    # One hold serves all users, and keeps the variable and the name of the signal.
+    named = "<Line><P Name=\"Name\">speed</P><P Name=\"Src\">2#out:1</P><P Name=\"Dst\">3#in:1</P></Line>"
+    model, report = import_small(clock, gain(2, "a"; SampleTime = "2*T", Position = "[100, 100, 130, 130]", BlockMirror = "on"),
+        gain(3, "b"), gain(4, "c"), line(1, "2#in:1"), named, line(2, "4#in:1"); T = 0.1)
+    @test isempty(report.notes) && model.names == ["Clock", "a", "b", "c", "a_hold"]
+    drawing = model.drawing.document
+    @test drawing["blocks"][5]["period"] == Dict("expr" => "2 * T") && drawing["variables"]["T"] == 0.1
+    @test drawing["layout"]["a_hold"]["flipped"] && drawing["layout"]["a_hold"]["x"] < drawing["layout"]["a"]["x"]
+    @test simulate(model; stop = 0.5)["speed"][end] == 0.4
+    # An output that nothing uses needs none.
+    @test first(import_small(clock, gain(2, "a"; SampleTime = "0.1"), line(1, "2#in:1"))).names == ["Clock", "a"]
+
+    # A hold at the output would not be the same for a block with a memory, and none has an offset. The report says so.
+    relay(time) = block(2, "Relay", "x"; OnSwitchValue = "1", OffSwitchValue = "0.5", SampleTime = time)
+    for (part, text) in ((relay("0.1"), "every `0.1`"), (gain(2, "x"; SampleTime = "[0.1 0.05]"), "every `[0.1 0.05]`"))
+        model, report = import_small(clock, part, gain(3, "b"), line(1, "2#in:1"), line(2, "3#in:1"))
+        @test length(model.names) == 3 && occursin(text, only(report.notes).message) && only(report.notes).block == "x"
+    end
+    # So what follows such a relay needs one.
+    model, _ = import_small(clock, relay("0.1"), gain(3, "b"; SampleTime = "0.1"), gain(4, "c"),
+        line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
+    @test "b_hold" in model.names
 end
 
 # The hexadecimal digits of a file, as the page of the editor sends them.

@@ -198,6 +198,7 @@ struct CompiledModel
     owner::Vector{Int}                # the runner that computes each signal
     kept::Vector{Float64}             # all signals as last recorded
     controls::Vector{BlockRunner}     # those of the gates, outer ones first
+    triggered::Vector{BlockRunner}    # those of sampled blocks that run at each trigger
     usualMode::Symbol                # see `BlockRunner`
 end
 
@@ -308,6 +309,7 @@ function compile(model::Model; form = identity)
         minimum(largest_step, model.blocks; init = Inf),
         minimum(usual_step, model.blocks; init = Inf),
         model.names[order], owner, kept, filter(runner -> runner.block isa GateControl, runners),
+        filter(runner -> runner.every < 0, runners),
         form === identity ? :step : :follow)
 end
 
@@ -369,7 +371,7 @@ end
 # ran just for this moment, so its blocks now get their next state, and it stops.
 function finish_moment!(compiled::CompiledModel)
     any(runner -> is_triggered(runner.block.gate), compiled.controls) || return
-    foreach(runner -> runner.every < 0 && run_update!(runner), compiled.runners)
+    foreach(run_update!, compiled.triggered)
     for runner in compiled.controls
         gate = runner.block.gate
         runner.gate.active && ((gate.before, gate.first) = (runner.u[1][] > 0, false))

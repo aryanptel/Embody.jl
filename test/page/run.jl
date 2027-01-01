@@ -169,6 +169,14 @@ mktempdir() do folder
     end
 end
 
+# YAML files with comments.
+session = Embody.start_editor()
+try
+    run(`node $(joinpath(@__DIR__, "yaml.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
 # The tools around the diagram.
 session = Embody.start_editor()
 try

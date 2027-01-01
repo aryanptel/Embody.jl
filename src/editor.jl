@@ -225,7 +225,7 @@ function respond_api(session::EditorSession, action, body)
         drawing = session.model === nothing ? nothing : current_drawing(session)
         doc = drawing === nothing ? saved : drawing.document
         return reply_json((;
-            library = library_description(), document = to_json(doc), path = session.path,
+            library = Base.invokelatest(library_description), document = to_json(doc), path = session.path,
             in_workspace = drawing !== nothing,
             drawing = drawing === nothing ? 0 : drawing.number,
             unsaved = saved !== nothing && format_document(saved) != format_document(doc),
@@ -234,9 +234,9 @@ function respond_api(session::EditorSession, action, body)
         return reply_json(changes_in_julia(session, get(body, "drawing", 0)))
     elseif action == "check"
         doc = get_document(body)
-        # A package loaded since the page last asked may have brought new blocks.
+        # A package loaded since the page last asked may have brought new blocks, even after this request arrived.
         library = get(body, "block_types", length(LIBRARY)) == length(LIBRARY) ? (;) :
-                  (; library = library_description())
+                  (; library = Base.invokelatest(library_description))
         linked = haskey(body, "drawing") ?
                  Base.invokelatest(
             update_model!, session, doc, body["drawing"], get_place(session, body)) : (;)
@@ -245,6 +245,10 @@ function respond_api(session::EditorSession, action, body)
             check_document(doc, session.workspace, get_place(session, body))...,
             workspace = workspace_variables(session.workspace), shares_workspace = session.workspace !==
                                                                                    nothing))
+    elseif action == "packages"
+        return reply_json(describe_packages())
+    elseif action == "load_package"
+        return reply_json(start_loading(get_text(body, "name", "")))
     elseif action == "simulate"
         return reply_json(run_document(
             session, get_document(body), get_place(session, body);
@@ -557,15 +561,13 @@ function describe_block(block)
     (; inputs = describe_ports(inports(block)), outputs = describe_ports(outports(block)))
 end
 
-function library_description()
-    map(LIBRARY) do type
-        settings = [(; setting.name, setting.kind, default = to_json(setting.default),
-                        setting.help, setting.label, setting.options, setting.used_if)
-                    for setting in type.settings]
-        ports = describe_block(type.build((setting.default
-        for setting in type.settings)...))
-        (; type.name, type.category, type.summary, settings, ports)
-    end
+library_description() = map(describe_type, LIBRARY)
+function describe_type(type::BlockType)
+    settings = [(; setting.name, setting.kind, default = to_json(setting.default),
+                    setting.help, setting.label, setting.options, setting.used_if)
+                for setting in type.settings]
+    ports = describe_block(type.build((setting.default for setting in type.settings)...))
+    return (; type.name, type.category, type.summary, type.package, settings, ports)
 end
 
 # ---- Checking and running ----

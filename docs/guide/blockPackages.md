@@ -74,7 +74,7 @@ end
 
 - **`__init__`** is a name that Julia knows: it calls this function each time the package is loaded. A call of `register_block!` outside
   it would have no effect in a package.
-- **`category`** is the group in the block library. A new name makes a new group.
+- **`category`** is the group in the block library. The blocks of a package always have groups of their own, which also show its name.
 - **`settings`** are the values that a user can choose. Each has a name for model files, a kind, a default and a help text. The help of
   `Setting` lists the kinds.
 - **`build`** makes a block from the values of the settings, and **`values`** does the opposite. Both use the order of `settings`.
@@ -88,7 +88,8 @@ names of its settings, make existing files unreadable.
 
 ## Using the package
 
-Load the package at the Julia prompt, before or after you open the editor:
+If the package is installed in the active Julia project, press **Packages** in the block library of the editor and load it there. See
+[The Package explorer](editor.md#the-package-explorer). Or load it at the Julia prompt, before or after you open the editor:
 
 ```julia
 using Embody, WaterBlocks

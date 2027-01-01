@@ -1,7 +1,7 @@
 import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
-  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
+  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
 import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, showValues, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
@@ -10,6 +10,7 @@ import { openDialog } from "./dialog.js";
 import { openShortcuts } from "./help.js";
 import { hideReport, importSimulink, isSimulink, showReport } from "./simulink.js";
 import { drawInspector, onOpenReference } from "./inspector.js";
+import { isOffered, openPackages } from "./packages.js";
 import { closeMenu, menuItem, openMenu } from "./points.js";
 import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, setStale } from "./scopes.js";
 import { thumbnail } from "./shapes.js";
@@ -108,18 +109,20 @@ function drawProblems() {
 
 const closedCategories = new Set();      // the ones folded away in the library
 
-const findTypes = wanted => [...app.library.values()].filter(t => `${t.name} ${t.summary} ${t.category}`.toLowerCase().includes(wanted));
+const findTypes = wanted => [...app.library.values()].filter(t => isOffered(t) && `${t.name} ${t.summary} ${t.category} ${t.package ?? ""}`.toLowerCase().includes(wanted));
+const origin = type => type.package ? ` From the package ${type.package}.` : "";
 const breakable = name => name.replace(/(?<=[a-z])(?=[A-Z])/g, "\u200b");
 
 function drawLibrary() {
   const wanted = byId("search").value.trim().toLowerCase();
   const types = findTypes(wanted);
-  const categories = [...new Set(types.map(t => t.category))];
-  byId("library-list").replaceChildren(...categories.map(category => html("details", { open: wanted !== "" || !closedCategories.has(category),
-    ontoggle: event => { if (!wanted) closedCategories[event.target.open ? "delete" : "add"](category); } },
-    html("summary", {}, category),
-    html("div", { class: "library-grid" }, types.filter(t => t.category === category).map(t => html("button", {
-      class: "library-item", draggable: "true", title: `${t.summary}. Drag it in, or click to add it.`,
+  // The blocks of a package have groups of their own, also in a category that Embody has too.
+  const groupOf = t => t.package ? `${t.category}/${t.package}` : t.category;
+  byId("library-list").replaceChildren(...[...Map.groupBy(types, groupOf)].map(([group, members]) => html("details", { open: wanted !== "" || !closedCategories.has(group),
+    ontoggle: event => { if (!wanted) closedCategories[event.target.open ? "delete" : "add"](group); } },
+    html("summary", {}, members[0].category, members[0].package && html("small", { title: `From the package ${members[0].package}` }, members[0].package)),
+    html("div", { class: "library-grid" }, members.map(t => html("button", {
+      class: "library-item", draggable: "true", title: `${t.summary}. Drag it in, or click to add it.${origin(t)}`,
       ondragstart: event => event.dataTransfer.setData("text/plain", t.name),
       onclick: () => addInMiddle(t.name),
     }, thumbnail(t), breakable(t.name)))),
@@ -262,7 +265,7 @@ function blockFinder(x, y) {
     const wanted = search.value.trim().toLowerCase();
     return wanted ? findTypes(wanted).sort((a, b) => rank(a, wanted) - rank(b, wanted)).slice(0, MOST) : [];
   };
-  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: type.summary, onclick: () => add(type) }, thumbnail(type), type.name)),
+  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: `${type.summary}.${origin(type)}`, onclick: () => add(type) }, thumbnail(type), type.name)),
     search.value.trim() && matches().length === 0 ? html("div", { class: "menu-title" }, "No blocks match.") : "");
   return html("form", { onsubmit: event => { event.preventDefault(); if (matches().length) add(matches()[0]); } }, search, found);
 }
@@ -441,6 +444,7 @@ const actions = {
     if (!shown) toast(`No window could be opened. Open this address in a browser: ${url}`, 20);
     else if (opened) toast("The data inspector is already open. It gets every run.");
   }),
+  packages: guard(openPackages),
   tools: () => showTools(byId("toolbar").hidden),
   undo, redo, arrange: () => autoArrange(), help: openShortcuts, "zoom-level": fullSize, flip: flipSelection, group, delete: deleteSelection, fit, "zoom-in": () => zoom(1.25), "zoom-out": () => zoom(0.8),
 };
@@ -572,9 +576,8 @@ try {
     setResults([], start.runs);
     openPlots({ ...start.plots, compare: "all" });
   } else {
-    for (const type of start.library) app.library.set(type.name, type);
     for (const name of start.examples) byId("examples").append(html("option", { value: name }, name.replaceAll("_", " ")));
-    drawLibrary();
+    showLibrary(start.library);
     const linked = start.in_workspace;
     if (linked) app.drawing = start.drawing;
     show(start.document ?? emptyDocument(), start.path ? { path: start.path } : null, undefined, linked);

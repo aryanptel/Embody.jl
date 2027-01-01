@@ -51,6 +51,29 @@ The editor checks the model as you work and lists any problems under the diagram
 A note, marked ⓘ, does not stop a run. It tells you about an [algebraic loop](troubleshooting.md#algebraic-loops), which may be there by mistake.
 A model can run once the list is empty.
 
+## The Package explorer
+
+Packages can add blocks to the library. **Packages** at the top of the block library opens the Package explorer. It lists the packages of the
+active Julia project that use Embody, with their version and the place they were installed from. Making this list loads nothing.
+
+| To | Do |
+|---|---|
+| Use the blocks of a package | Press **Load**. The first time can take a minute or more, because Julia compiles the package. You can close the window and go on working, and a message says when the package is ready |
+| See what a package has | Load it. Its blocks are then listed, with what they do |
+| Hide the blocks of a package | Switch off **Show in library**. This changes no model, and a model that uses the blocks still runs. The browser remembers it for the next time |
+| Add a package to the list | Install it at the Julia prompt, for example with `Pkg.add`, and go back to the window |
+
+In the library, the blocks of a package have groups of their own, with the name of the package on the right.
+
+- **Loading a package runs its code**, so load only packages that you trust. The editor never loads one by itself, also not when a model
+  needs it.
+- If a package cannot be loaded, the explorer says why. One reason is that two packages have a block of the same name. Only one of them can
+  then be used at a time. Restart Julia to load the other one.
+- Julia cannot unload a package. It is there until Julia is closed, and has to be loaded again after that.
+- To use a package in Julia code too, also type `using` and its name at the prompt.
+
+[Packages of blocks](blockPackages.md) explains how to make a package.
+
 ## Settings
 
 A setting can be:

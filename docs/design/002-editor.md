@@ -10,6 +10,7 @@ Julia checks it, runs it and writes the file.
 |---|---|
 | Block types and their settings | `src/library.jl` |
 | Model files | `src/modelfile.jl` |
+| Packages of blocks | `src/packages.jl` |
 | Server | `src/editor.jl` |
 | Page | `editor/`, plain JavaScript and SVG with no build step |
 
@@ -27,6 +28,26 @@ Julia checks it, runs it and writes the file.
   subsystem. Julia names blocks by their full path, such as `controller/gain`.
 - **Undo stores whole models.** Every change goes through `edit` or `commit` in
   `model.js`. This is simple, and cannot get out of step.
+
+## Packages of blocks
+
+The Package explorer (`src/packages.jl`, `editor/packages.js`) lists the packages of the active project and loads them.
+
+- A package is listed if the user added it to the project and its entry in the manifest names Embody. Only these two files are read, so nothing of
+  a package runs before the user presses **Load**.
+- **The page can name a package, but not a path or code.** The server looks the name up in its own list.
+- Loading runs beside the server, and the page asks twice a second whether it is done. Julia locks its table of modules during that
+  time, so the server answers with the list from before.
+- **A package is loaded with all its blocks or none.** If its `__init__` fails halfway, or a block cannot be made from its
+  defaults, its blocks are taken out of the library again. The page needs the ports of every block, so one bad block would otherwise
+  stop the whole editor.
+- Julia never calls an `__init__` again that has failed, and would load the package without its blocks. So such a package cannot be tried again
+  until Julia is restarted. One that could not be compiled can.
+- Each entry of the library knows its package, found from the module of the block when it is registered.
+- Hiding the blocks of a package only filters the library. The choice is in a cookie, because every editor has a port of its
+  own, and the other stores of a browser are separate for each port.
+- A model file has only the type of a block, not its package. So two packages cannot have blocks of the same name, and an unknown
+  type cannot say which package it needs.
 
 ## Arranging a diagram
 
@@ -148,7 +169,7 @@ Several windows can show the same model.
 - The server can write only the file named in `open_editor(path)`. A model used by it opens in a
   window and server of its own, by the same function. Other files are opened
   and saved by the browser's own file dialogs.
-- Opening a model never runs code from it.
+- Opening a model never runs code from it, and never loads a package.
 
 ## Known limits
 

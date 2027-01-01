@@ -10,6 +10,7 @@ mutable struct AlgebraicLoop
     const text::String                  # for error messages
     const idle::Vector{Bool}            # elements that keep their value now, as their block does not run
     const guess::Vector{Float64}
+    const firstGuess::Vector{Float64}   # where the search began
     const error::Vector{Float64}        # what a pass gives, minus the guess
     const step::Vector{Float64}         # by which Newton's method would change the guess
     const trialGuess::Vector{Float64}
@@ -21,6 +22,7 @@ mutable struct AlgebraicLoop
     hasInverse::Bool
     const copies::Vector{Tuple{Vector{Float64}, UnitRange{Int}}}   # of guessed signals, for blocks that feed themselves
     const starts::Vector{Tuple{Int, Vector{Float64}, Vector{Float64}}}  # first states of blocks that start now
+    hasWarned::Bool                     # that it has more than one solution
 end
 
 function AlgebraicLoop(places, guessed, ranges, text, copies)
@@ -28,18 +30,19 @@ function AlgebraicLoop(places, guessed, ranges, text, copies)
     owner = reduce(vcat, (fill(k, length(range)) for (k, range) in zip(guessed, ranges)); init = Int[])
     n = length(elements)
     return AlgebraicLoop(places, guessed, elements, owner, text, fill(false, n),
-        ntuple(_ -> zeros(n), 7)..., zeros(n, n), fill(false, n), false, copies, [])
+        ntuple(_ -> zeros(n), 8)..., zeros(n, n), fill(false, n), false, copies, [], false)
 end
 
 const LOOP_ITERATIONS = 100
 const LOOP_ACCURACY = 1e-15         # relative step that is as good as none
 const LOOP_ROUNDING = 1e-9          # one that may be due to rounding, if it does not get smaller
+const GUESS_ACCURACY = 1e-13        # relative error of a guess that counts as a solution
 
 # Compute the outputs of all blocks in a loop. The search begins at the last solution, so it follows one
 # of several solutions as the signals change.
 function solve_loop!(compiled, loop::AlgebraicLoop, mode)
     (; signals, runners) = compiled
-    (; elements, idle, guess) = loop
+    (; elements, idle, guess, firstGuess) = loop
     empty!(loop.starts)
     if mode === :decide
         # `start!` changes states, but each pass must begin with the same ones.
@@ -56,7 +59,9 @@ function solve_loop!(compiled, loop::AlgebraicLoop, mode)
         idle[i] = !will_run(runners[loop.owner[i]])
         guess[i] = isfinite(signals[element]) || idle[i] ? signals[element] : 0.0
     end
+    copyto!(firstGuess, guess)
     search!(compiled, loop, mode) && return nothing
+    compiled.usualMode === :step && keep_guess!(compiled, loop, mode) && return nothing
     for value in (0.0, 1.0, -1.0), passes in 0:1
         # What a pass gives is often a better start, as 0 or 1 can be at the edge of what a block allows.
         foreach(i -> idle[i] || (guess[i] = value), eachindex(guess))
@@ -73,6 +78,21 @@ function solve_loop!(compiled, loop::AlgebraicLoop, mode)
     end
     error("$(loop.text) could not be solved at t = $(compiled.clock[]) s. It has no solution there, or " *
           "no single one, or none was found. Rearrange the equations, or add a delay or lag to the loop")
+end
+
+# Go on with the first guess if it already solves the loop, as Simulink does. Then the loop has more than one
+# solution, such as that of a controller which starts with its own output while its error is 0. This is only for
+# simulations, as a loop like that has no linear model.
+function keep_guess!(compiled, loop::AlgebraicLoop, mode)
+    (; guess, firstGuess, error) = loop
+    copyto!(guess, firstGuess)
+    run_pass!(error, compiled, loop, guess, mode) || return false
+    all(k -> abs(error[k]) <= GUESS_ACCURACY * abs(guess[k]), eachindex(guess)) || return false
+    loop.hasWarned && return true
+    loop.hasWarned = true
+    @warn "$(loop.text) has more than one solution at t = $(compiled.clock[]) s. The run goes on with the values " *
+          "that its signals had before, or 0 at the start. Check that the result does not depend on them"
+    return true
 end
 
 will_run(runner) = runner.gate.active && runner.due[]

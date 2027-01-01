@@ -127,7 +127,7 @@ end
     add!(model, "s", through)
     add!(model, "g", Gain(1))
     connect_all!(model, "g.out" => "s.u", "s.y" => "g.in")
-    @test_throws "algebraic loop" simulate(model; stop = 1)
+    @test_logs (:warn, r"algebraic loop") simulate(model; stop = 1)
     # A constant straight through.
     model = Model("m")
     add!(model, "c", Constant(4))

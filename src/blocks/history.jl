@@ -130,19 +130,25 @@ the signal size. For a delay in a sampled controller, use [`UnitDelay`](@ref).
 
 The solver takes no step longer than `delay`, so a very short delay is slow to simulate.
 
+A jump in the input comes out at the exact time, unless the output acts back on the input, as in a control loop. There,
+each jump would cause another one after the delay, without end. So the solver does not stop at them, but makes its steps
+short enough there. Give a smaller `reltol` or `maxstep` if that is not accurate enough.
+
 Ports: input `in` and output `out`, both the size of `x0`.
 """
 struct TimeDelay{V} <: AbstractBlock
     delay::Float64
     x0::V
+    inLoop::Bool            # whether the output acts back on the input; set when a model is compiled
 
-    function TimeDelay(delay::Real; x0::Union{Real, AbstractArray{<:Real}} = 0.0)
+    function TimeDelay(delay::Real; x0::Union{Real, AbstractArray{<:Real}} = 0.0, inLoop = false)
         isfinite(delay) && delay > 0 ||
             throw(ArgumentError("the delay must be positive, got $delay"))
         value = parameter(x0)
-        return new{typeof(value)}(delay, value)
+        return new{typeof(value)}(delay, value, inLoop)
     end
 end
+in_loop(block::TimeDelay) = TimeDelay(block.delay; block.x0, inLoop = true)
 
 inports(block::TimeDelay) = (Port(:in; size = size(block.x0)),)
 outports(block::TimeDelay) = (Port(:out; size = size(block.x0)),)
@@ -219,9 +225,11 @@ function outputs!(y, block::TimeDelay, x, z, u, t)
     return nothing
 end
 
-# A jump in the input comes out again after the delay, so the solver must stop there.
-condition_count(::TimeDelay) = 1
+# A jump in the input comes out again after the delay, so the solver must stop there. In a loop there would be ever more
+# jumps, as each stop adds one to every delay.
+condition_count(block::TimeDelay) = block.inLoop ? 0 : 1
 function conditions!(on, block::TimeDelay, x, z, u, t)
+    block.inLoop && return nothing
     k = last_entry(block, z, t - block.delay)
     on[1] = k > 0 && isodd(entry_jumps(block, z, k))
     return nothing

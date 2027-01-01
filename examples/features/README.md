@@ -7,7 +7,7 @@ using Embody
 include(joinpath(pkgdir(Embody), "examples", "features", "04_trim.jl"))
 ```
 
-There, most also open a window with plots. From a terminal, `julia 04_trim.jl` only prints.
+There, most also open a window with plots. `menu()` shows the examples as a list, and runs the one you choose. From a terminal, `julia 04_trim.jl` only prints.
 
 | Example | Shows |
 |---|---|

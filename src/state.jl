@@ -42,13 +42,11 @@ function final_state(result::SimulationResult)
 end
 
 function capture_state(compiled::CompiledModel, time, origin)
-    conditions = Dict(objectid(runner.on) => compiled.wasOn[range]
-    for (runner, range) in compiled.watchers)
     blocks = map(compiled.names, compiled.runners) do name, runner
         gate = runner.block isa GateControl ? runner.block.gate : nothing
         name => BlockState(copy(runner.x), copy(runner.z),
             compiled.signals[runner.range], compiled.kept[runner.range],
-            get(conditions, objectid(runner.on), Bool[]), [
+            copy(runner.wasOn), [
                 runner.starting[], runner.fresh[]],
             gate === nothing ? Float64[] :
             Float64[gate.on, gate.active, gate.first, gate.before, gate.stopped_s],
@@ -66,16 +64,14 @@ function restore_run_state!(compiled::CompiledModel, state::SimulationState; exc
     for name in keys(state.blocks)
         name in compiled.names || changed(name)
     end
-    ranges = Dict(objectid(runner.on) => range for (runner, range) in compiled.watchers)
     for (name, runner) in zip(compiled.names, compiled.runners)
         block = get(state.blocks, name, nothing)
         block === nothing && changed(name)
-        conditions = get(ranges, objectid(runner.on), 1:0)
         # An Inport driven by data has more to remember than one that is not.
         name in except && isempty(runner.x) && continue
         length(block.x) == length(runner.x) &&
         length(block.y) == length(block.kept) == length(runner.range) &&
-        length(block.on) == length(conditions) &&
+        length(block.on) == length(runner.on) &&
         isempty(block.gate) == !(runner.block isa GateControl) ||
             changed(name)
         copyto!(runner.x, block.x)
@@ -84,7 +80,7 @@ function restore_run_state!(compiled::CompiledModel, state::SimulationState; exc
             (resize!(runner.z, length(block.z)); resize!(runner.znext, length(block.z)))
         copyto!(runner.z, block.z)
         compiled.signals[runner.range], compiled.kept[runner.range] = block.y, block.kept
-        compiled.wasOn[conditions] = compiled.on[conditions] = block.on
+        runner.wasOn .= runner.on .= block.on
         runner.starting[], runner.fresh[] = block.flags
         if runner.block isa GateControl
             gate = runner.block.gate

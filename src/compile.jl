@@ -210,6 +210,7 @@ function compile(model::Model; form = identity)
         model = copy(model)
         map!(form, model.blocks, model.blocks)
     end
+    model = mark_loops(model)
     periods = unique(sample_time(block).period
     for block in model.blocks if sample_time(block) isa Periodic)
     base_s, multiples = common_ticks(periods)

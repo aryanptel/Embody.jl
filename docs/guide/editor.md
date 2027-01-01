@@ -4,7 +4,7 @@ The editor is a window for drawing, running and examining models. Start it from 
 
 ```julia
 open_editor()                   # an empty diagram
-open_editor("motor.toml")       # a model file, new or existing
+open_editor("motor.yaml")       # a model file, new or existing
 ```
 
 The block library is on the left, the diagram in the middle, and the properties of whatever you select on the right. The bar at the
@@ -41,7 +41,7 @@ fills the screen when it opens. Press F11 to hide the taskbar and the title bar 
 | Copy, paste, duplicate | Ctrl+C, Ctrl+V, Ctrl+D |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | Run | Ctrl+Enter |
-| Open, save, save as | Ctrl+O, Ctrl+S, Ctrl+Shift+S. A name that ends in `.yaml` makes a [YAML file](models.md#yaml-files-with-comments) |
+| Open, save, save as | Ctrl+O, Ctrl+S, Ctrl+Shift+S. A new model becomes a [YAML file](models.md#yaml-files-with-comments), unless you choose TOML. An opened file keeps its format |
 | Import a Simulink® model | Open its `.slx` file. See [Importing a Simulink model](models.md#importing-a-simulink-model) |
 
 Two ports can be connected only if their signals have the same size. A signal is a single number unless you set another size on
@@ -156,7 +156,7 @@ A signal can have a name of its own, such as `pitch rate`. Double-click its wire
 is shown on the wire, in plots and in saved data, and it finds the signal in Julia:
 
 ```julia
-model = load_model("ramp.toml")
+model = load_model("ramp.yaml")
 name_signal!(model, "x.out", "height")          # the same from code
 out = simulate(model; stop = 5)
 out["height"][end]

@@ -36,6 +36,13 @@ async function press(keys) {
 }
 const message = () => page.evaluate(() => document.body.innerText);
 
+// A new model becomes a YAML file.
+await choose("first.yaml");
+await press("Control+s");
+assert.match(await page.evaluate(() => suggested), /\.yaml$/);
+assert.match(await text("first.yaml"), /^format_version: 1/);
+console.log("  ✓ a new model becomes a YAML file");
+
 await page.evaluate(() => { files["a.yaml"] = `# a header
 format_version: 1
 name: a
@@ -70,6 +77,7 @@ await press("Control+Shift+s");
 assert.match(await text("b.toml"), /^format_version = 1/);
 await choose("new.yml");
 await press("Control+Shift+s");
+assert.equal(await page.evaluate(() => suggested), "a.toml");         // the model is a TOML file now, so it stays one
 assert.match(await text("new.yml"), /^format_version: 1/);
 console.log("  ✓ and when it is saved as another file, as YAML or TOML");
 
@@ -83,6 +91,24 @@ await press("Control+s");
 assert.ok(!(await text("a.yaml")).includes("# the second"));
 assert.match(await message(), /comments were left out.*# the second/);
 console.log("  ✓ a comment that goes with its block is shown");
+
+// Without these windows, as in Firefox, the browser downloads the file.
+const plain = await browser.newPage();
+plain.on("pageerror", error => errors.push(error.message));
+await plain.addInitScript(() => { for (const name of ["showOpenFilePicker", "showSaveFilePicker"]) { delete window[name]; delete Window.prototype[name]; } });
+await plain.goto(url);
+await plain.waitForSelector(".library-item");
+await plain.waitForTimeout(500);
+async function download() {
+  const arriving = plain.waitForEvent("download");
+  await plain.keyboard.press("Control+s");
+  return (await arriving).suggestedFilename();
+}
+assert.match(await download(), /\.yaml$/);
+await plain.setInputFiles("#file-input", { name: "old.toml", mimeType: "application/toml", buffer: Buffer.from('format_version = 1\nname = "old"\n') });
+await plain.waitForTimeout(1000);
+assert.equal(await download(), "old.toml");
+console.log("  ✓ also in browsers without a window for saving, and a TOML file stays TOML there");
 
 assert.deepEqual(errors, []);
 await browser.close();

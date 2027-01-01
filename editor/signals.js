@@ -9,6 +9,7 @@ export const setRuns = list => { runs = list; };
 export const followRun = (from, to) => Object.assign(runs.at(-1) ?? {}, { from, to });
 
 const MOST_LISTED = 300;
+const LEAST_HEIGHT = 110, LEAST_WIDTH = 200;      // of one of several plots
 const DEEPEST = 1e-6;       // of the highest peak, 120 dB below it: the least shown in dB
 const MEASURES = [["minimum", "Min"], ["maximum", "Max"], ["mean", "Mean"], ["rms", "RMS"], ["std", "Std dev"], ["peak_to_peak", "Peak to peak"]];
 const STEP_MEASURES = [["rise_time", "Rise (s)"], ["settling_time", "Settling (s)"], ["overshoot", "Overshoot (%)"]];
@@ -36,14 +37,16 @@ function download(name, blob) {
 
 // `choose` adds a list of all signals. `compare` is "none", "all", or the number of an earlier run.
 // `onStatus(message, clock)` is told what to show below the plot, and `onTable(shown)` when the table comes or goes.
+// `onLayout(layout)` is told when the user chooses one plot or separate ones, and `onPlots(count, height)` how many
+// plots there are now, and how high the place for them is.
 // The data inspector chooses the signals itself: `grid` then has `items()`, each { run, signal, pane, label, after } and
 // perhaps `minus`, with the number of plots `count()` and of plots beside each other `columns()`. `active()` is
 // the plot that signals go to, and `onActive(k)` is called when another one is clicked.
-export function signalView({ signals = [], layout = "overlay", choose = false, compare = "none", grid = null, onStatus, onTable }) {
+export function signalView({ signals = [], layout = "overlay", choose = false, compare = "none", grid = null, onStatus, onTable, onLayout, onPlots }) {
   const id = ++views;
   const zooms = { time: null, spectrum: null };     // null shows everything
-  let blockLayout = layout, kind = "time", cursors = null, measuring = false, difference = false, decibels = false;
-  let following = false, panes = [], shown = [], complete = false, request = 0, timer, measureTimer, gesture = null;
+  let kind = "time", cursors = null, measuring = false, difference = false, decibels = false;
+  let following = false, panes = [], shown = [], complete = false, request = 0, timer, measureTimer, gesture = null, columns = 1;
   const hidden = new Set(), heights = new Map();    // lines switched off, and limits chosen by zooming, for each plot
 
   // ---- What to show ----
@@ -191,7 +194,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     mark();
   });
   const measureButton = button("Measure", "Average, RMS, rise time, overshoot and more", () => { measuring = !measuring; mark(); measure(); });
-  const layoutPick = pick("Plots", [["overlay", "One plot"], ["separate", "Separate plots"]], () => { layout = layoutPick.value; heights.clear(); load(); });
+  const layoutPick = pick("Plots", [["overlay", "One plot"], ["separate", "Separate plots"]], () => { setLayout(layoutPick.value); onLayout?.(layout); });
   const comparePick = pick("Compare the latest run with an earlier one", [], () => { compare = comparePick.value; heights.clear(); fillCompare(); load(); });
   const differenceBox = html("input", { type: "checkbox", onchange: () => { difference = differenceBox.checked; heights.clear(); load(); } });
   const differenceLabel = html("label", { title: "The latest run minus the earlier one" }, differenceBox, " Difference");
@@ -272,6 +275,21 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
 
   // ---- Drawing ----
 
+  function setLayout(name) {
+    if (name === layout) return;
+    layoutPick.value = layout = name;
+    heights.clear();
+    load();
+  }
+
+  // Separate plots are below each other. Where they would be too low, they stand in several columns.
+  function setColumns() {
+    if (grid) { columns = grid.columns(); return; }
+    const most = Math.max(1, Math.floor(plots.clientWidth / LEAST_WIDTH));
+    for (columns = 1; columns < most && Math.ceil(panes.length / columns) * LEAST_HEIGHT > plots.clientHeight;) columns++;
+    plots.style.setProperty("--columns", columns);
+  }
+
   function markActive() {
     if (!grid) return;
     plots.style.setProperty("--columns", grid.columns());
@@ -290,6 +308,8 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
     });
     plots.replaceChildren(...panes.map(p => p.node));
     plots.classList.toggle("grid", grid !== null);
+    plots.classList.toggle("several", !grid && panes.length > 1);
+    onPlots?.(panes.length, plots.clientHeight);
     markActive();
   }
 
@@ -307,7 +327,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   }
 
   function drawPane(pane) {
-    const { chart, legend, k } = pane, { lines, total } = shown[k], range = acrossRange(), last = k >= panes.length - (grid ? grid.columns() : 1);
+    const { chart, legend, k } = pane, { lines, total } = shown[k], range = acrossRange(), last = k >= panes.length - columns;
     // With values already, since longer text can take another row from the plot.
     pane.readouts = lines.map(line => html("strong", {}, kind === "spectrum" ? "" : show(valueAt(line, range[1]))));
     legend.replaceChildren(...lines.map((line, i) => html("button", { type: "button", "aria-pressed": !hidden.has(line.key), title: "Show or hide this line",
@@ -341,6 +361,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   }
 
   function drawAll() {
+    setColumns();
     panes.forEach(drawPane);
     readOut();
   }
@@ -460,7 +481,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   // On white, for documents.
   async function savePicture() {
     if (!shown.some(p => p.lines.length)) throw new Error("There is nothing to save yet.");
-    const columns = grid ? grid.columns() : 1, wide = grid ? panes[0].node.offsetWidth : plots.clientWidth;
+    const wide = grid || columns > 1 ? panes[0].node.offsetWidth : plots.clientWidth;
     const width = wide * columns, root = getComputedStyle(document.documentElement);
     const colours = Array.from({ length: MOST_LINES }, (_, k) => `--s${k + 1}: ${root.getPropertyValue(`--s${k + 1}`)}`).join(";");
     const measureText = document.createElement("canvas").getContext("2d");
@@ -504,11 +525,11 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
   return {
     node,
     // After a run. The zoom and the cursors stay, to see what a change did.
-    update(newSignals = signals, newLayout = blockLayout) {
+    update(newSignals = signals, newLayout = layout) {
       signals = newSignals;
       const title = name => latest()?.signals.find(s => s.name === name)?.title;
       if (choose) signals = signals.map(s => ({ ...s, label: title(s.signal) ?? s.label }));      // a name may have changed
-      if (newLayout !== blockLayout) layoutPick.value = layout = blockLayout = newLayout;
+      layoutPick.value = layout = newLayout;
       heights.clear();
       const [first, last] = wholeTime();
       if (zooms.time && (zooms.time[0] < first || zooms.time[1] > last)) zooms.time = null;
@@ -517,6 +538,7 @@ export function signalView({ signals = [], layout = "overlay", choose = false, c
       fillList();
       load();
     },
+    show: setLayout,
     // While a run goes on. Never ask again before the last answer has come.
     follow() {
       if (following || document.hidden) return;

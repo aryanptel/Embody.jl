@@ -26,11 +26,11 @@ let modelOfRun = null;     // the model as it was when last run
 
 // ---- Drawing everything ----
 
-// Everything that affects the results of a run, so not where blocks and wires are.
-const isLayout = (key, value) => (key === "layout" && typeof value === "object" && !Array.isArray(value)) || (key === "bends" && Array.isArray(value));
+// Everything that affects the results of a run, so not where blocks and wires are, nor how a scope shows its signals.
+const isLayout = (key, value, owner) => (key === "layout" && (owner.type === "Scope" || typeof value === "object" && !Array.isArray(value))) || (key === "bends" && Array.isArray(value));
 const essentials = () => { const { name, analysis, linear_points, ...rest } = app.root;
   if (rest.simulation.from === "trim") rest.analysis = analysis;
-  return JSON.stringify([rest, usedFromWorkspace()], (key, value) => isLayout(key, value) ? undefined : value); };
+  return JSON.stringify([rest, usedFromWorkspace()], function (key, value) { return isLayout(key, value, this) ? undefined : value; }); };
 
 app.onChange = () => {
   draw();

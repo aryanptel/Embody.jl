@@ -221,6 +221,8 @@ end
 How many of the discrete states mean something to a user. Any others come after them.
 """
 main_states(block::AbstractBlock) = length(initial_discrete(block))
+# Which of the states that `trim` can choose normally do not move, whatever their value. It keeps them if it can.
+idle_states(::AbstractBlock) = 1:0
 
 "Move states to the nearest ones allowed, such as within the limits of an integrator."
 limit_state!(x, ::AbstractBlock) = nothing

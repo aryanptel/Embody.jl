@@ -359,8 +359,8 @@ end
     end
     # Back-calculation changes an integral in Simulink, even if its gain is 0.
     windup = (; LimitOutput = "on", AntiWindupMode = "back-calculation", I = "0")
-    @test occursin("integral gain is 0", only(last(pid(; windup...)).notes).message)
-    @test isempty(last(pid(; windup..., InitialConditionForIntegrator = "1")).notes)
+    model, report = pid(; windup..., Kb = "3", UpperSaturationLimit = "2")
+    @test isempty(report.notes) && Embody.has_integral(model.blocks[2]) && model.blocks[2].tracking == 3
     @test first(pid(; LimitOutput = "on", AntiWindupMode = "back-calculation", Kb = "0")).blocks[2].anti_windup == "none"
 
     notes = last(library("dspsigops/Sample and Hold", 1; latchinput = "on")).notes

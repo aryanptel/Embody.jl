@@ -130,9 +130,6 @@ function convert_pid(c)
             end
         end
     end
-    get(settings, :anti_windup, "") == "back-calculation" && scalar(c, "I") == 0 && !haskey(settings, :start_inputs) &&
-        scalar(c, "InitialConditionForIntegrator") == 0 && push!(c.remarks,
-        "its integral gain is 0, so it has no integral, but in Simulink the back-calculation still changes one")
     return entry("PID"; settings...)
 end
 

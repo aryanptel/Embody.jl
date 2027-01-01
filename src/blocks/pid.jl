@@ -28,8 +28,9 @@ A controller that acts on an error: `Kp + Ki / s + Kd * filter * s / (s + filter
 The sampled form adds to its integral after each sample (forward Euler), so the output uses the
 errors up to the sample before. The derivative uses the present error (backward Euler).
 
-A part whose gain is 0 has no state, unless it has a starting value. The states are the integral, already multiplied by `Ki`,
-and then that of the derivative filter.
+A part whose gain is 0 has no state, unless it has a starting value. With an output limit, `"back-calculation"` and a `tracking`
+above 0, there is an integral even if `Ki` is 0: the limit still changes it, as in Simulink®. The states are the integral,
+already multiplied by `Ki`, and then that of the derivative filter.
 
 Ports: input `in`, the error, and output `out`, both of the given `size`. If used, also the scalar input
 `reset`, and the inputs `x0` and `filter_x0` of the given `size`.
@@ -84,7 +85,10 @@ end
 
 integral_input(block::PID) = block.start_inputs in ("integral", "both")
 filter_input(block::PID) = block.start_inputs in ("filter", "both")
-has_integral(block::PID) = block.ki != 0 || block.x0 != 0 || integral_input(block)
+has_integral(block::PID) = block.ki != 0 || block.x0 != 0 || integral_input(block) || limit_moves_integral(block)
+# With a tracking gain that was given, back-calculation changes the integral even if its own gain is 0.
+limit_moves_integral(block::PID) = block.anti_windup == "back-calculation" && block.tracking > 0 &&
+                                   (isfinite(block.lower) || isfinite(block.upper))
 has_filter(block::PID) = block.kd != 0 || block.filter_x0 != 0 || filter_input(block)
 
 function inports(block::PID)
@@ -106,6 +110,8 @@ sample_time(block::PID) = block.rate
 # of a sampled block was positive (-1 if unknown), and, if inputs give the starting values, whether the states are from
 # an operating point, and so stay when the block starts.
 pid_count(block::PID) = (has_integral(block) + has_filter(block)) * prod(block.size)
+# Without a gain, only a limit moves the integral.
+idle_states(block::PID) = has_integral(block) && block.ki == 0 ? (1:prod(block.size)) : 1:0
 function pid_states(block::PID)
     count = prod(block.size)
     return [fill(block.x0, has_integral(block) * count); fill(block.filter_x0, has_filter(block) * count)]

@@ -213,6 +213,9 @@ function sampled_blocks()
             (100, "back-calculation", (), limits),
             (Inf, "clamping", V, limits), (20, "none", (), limits),
             (50, "back-calculation", V, (upper = 0.5,)), (100, "clamping", (), ()))))...,
+        # Back-calculation changes the integral even if its gain is 0.
+        ("pid_tracking$k" => PID(gains...; period = T, tracking = 4, size, limits...)
+        for (k, (gains, size)) in enumerate((((2,), ()), ((2, 0, 0.1), V))))...,
         ("pid_$(reset)_$start_inputs$j$k" => PID(gains...; period = T, reset, start_inputs, size, x0, filter_x0 = 0.3, limits...)
         for reset in Embody.RESETS for start_inputs in Embody.START_INPUTS
         for (j, gains) in enumerate(((2, 3, 0.1), (1, 2), (1, 0, 0.1), (1,)))

@@ -16,6 +16,7 @@ using Sockets: UDPSocket, bind, getaddrinfo, recvfrom, send
 using StableRNGs: StableRNG
 using RecipesBase: @recipe, @series
 using REPL: TerminalMenus
+using OrdinaryDiffEqLowOrderRK: BS3, DP5
 using OrdinaryDiffEqRosenbrock: Rodas5P
 using OrdinaryDiffEqTsit5: Tsit5
 using NonlinearSolveFirstOrder: Dogbox, FastShortcutBoundedPolyalg

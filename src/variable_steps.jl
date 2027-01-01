@@ -4,7 +4,12 @@
 # never see its end time, only the instant before. Otherwise the solver would use values from after
 # the jump too early.
 
-const VARIABLE_METHODS = ["variable", "stiff"]
+const VARIABLE_METHODS = ["variable", "ode45", "ode23", "stiff"]
+
+# The solver for each. Simulink® uses the same two methods under the names `ode45` and `ode23`.
+function variable_step_solver(method)
+    method == "ode45" ? DP5() : method == "ode23" ? BS3() : method == "stiff" ? Rodas5P() : Tsit5()
+end
 
 # The times that blocks may see now: from the start of the segment to just before its end, or
 # before an event inside it.
@@ -48,7 +53,7 @@ function VariableRun(
     problem = ODEProblem(
         ODEFunction{true}(hasStates ? rate! : no_rate!; jac, tgrad),
         hasStates ? x : [0.0], (start, stop))
-    solver = init(problem, stiff ? Rodas5P() : Tsit5();
+    solver = init(problem, variable_step_solver(hasStates ? method : "variable");
         reltol, abstol, dtmax = longest_s, tstops = sort!([stops; knots]),
         maxiters = typemax(Int), calck = true,
         save_everystep = false, save_start = false, save_end = false, dense = false)

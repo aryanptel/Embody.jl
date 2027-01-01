@@ -25,7 +25,7 @@
   <div class="tools" id="simulation" role="group" aria-label="Simulation">
     <label class="setting" title="How many seconds to simulate"><span>Stop<i> time</i></span><input id="stop-time" inputmode="decimal" size="5"><span>s</span></label>
     <select id="solver" title="How to step through time" aria-label="Solver">
-      <option value="variable">Variable step</option><option value="stiff">Variable: stiff</option><option value="euler">Fixed: Euler</option><option value="heun">Fixed: Heun</option><option value="rk4">Fixed: RK4</option></select>
+      <option value="variable">Variable step</option><option value="ode45">Variable: ode45</option><option value="ode23">Variable: ode23</option><option value="stiff">Variable: stiff</option><option value="euler">Fixed: Euler</option><option value="heun">Fixed: Heun</option><option value="rk4">Fixed: RK4</option></select>
     <label class="setting" id="step-size" title="The length of every step"><span>Step</span><input id="step" inputmode="decimal" size="5"><span>s</span></label>
     <label class="setting" title="Keep to real time, to fly the model or work with other programs"><input id="real-time" class="switch" type="checkbox"><span>Real time</span></label>
     <div class="run-group">

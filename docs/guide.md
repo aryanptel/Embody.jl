@@ -26,7 +26,8 @@ every block. At the Julia prompt, `?` before a name shows its help, such as `?si
 
 ## Examples
 
-There are two sets of examples.
+There are two sets of examples. At the Julia prompt, `menu()` lists the scripts and runs the one you choose. It also opens the
+editor and the website with this guide.
 
 - [Short scripts](../examples/features/README.md) show one feature each, such as trim, Bode plots or C code.
 - The **Examples** list in the editor has larger models:

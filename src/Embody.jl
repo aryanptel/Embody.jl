@@ -15,6 +15,7 @@ using Base.CoreLogging: NullLogger, current_logger, with_logger
 using Sockets: UDPSocket, bind, getaddrinfo, recvfrom, send
 using StableRNGs: StableRNG
 using RecipesBase: @recipe, @series
+using REPL: TerminalMenus
 using OrdinaryDiffEqRosenbrock: Rodas5P
 using OrdinaryDiffEqTsit5: Tsit5
 using NonlinearSolveFirstOrder: Dogbox, FastShortcutBoundedPolyalg
@@ -35,7 +36,7 @@ export trim, operating_point, OperatingPoint, linearise, linearize, LinearModel,
 export tune, TuningResult, SettlingTime, RiseTime, Overshoot, SignalLimit, DiskMargin
 export operspec, addoutputspec!, findop, linio, setlinio!, getlinio, sim
 export generate_c, sil_test, SILResult
-export open_editor, load_model, save_model, import_simulink, register_block!, Setting
+export menu, open_editor, load_model, save_model, import_simulink, register_block!, Setting
 export Constant, Step, Sine, Clock, SignalGenerator, Noise
 export Gain, Sum, Product, Abs, Sqrt, Trigonometry, MathFunction, MinMax, DotProduct,
        CrossProduct, Formula, JuliaFunction
@@ -113,6 +114,7 @@ include("plots.jl")
 include("inspector.jl")
 include("analysis.jl")
 include("scripts.jl")
+include("menu.jl")
 include("tune.jl")
 include("precompile.jl")
 

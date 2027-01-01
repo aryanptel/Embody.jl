@@ -35,6 +35,8 @@ given by functions, and a block defines only the ones it needs.
 | `event!(x, b, k, on, z, u, t)` | Change `x` when condition `k` has changed | does nothing |
 | `turn_count(b)` | How many values the solver must watch for a turn | 0 |
 | `turning_values!(values, b, z, u, t)` | Compute those values | does nothing |
+| `tells_turns(b)` | Does `may_turn` say anything for this block? | `false` |
+| `may_turn(b, before, after, passed_s)` | May those values turn close to this part of a step? | `true` |
 | `start!(x, z, b, u, t)` | Set states from the first inputs | does nothing |
 | `accept!(z, b, x, u, t)` | Remember a completed step (continuous blocks) | does nothing |
 | `largest_step(b)` | The longest step allowed | no limit |
@@ -179,7 +181,8 @@ nothing changes.
 - What `Backlash` and `RateLimiter` do depends on where their input turns, which no condition shows. They
   declare values to watch, and the solver also ends a step where one of these has its highest or lowest point.
   It looks at nine times in each step, so a turn and back between two of them can be missed. Fixed steps do not
-  look for turns.
+  look for turns. A `RateLimiter` is asked first, for three parts of the step: if its input changes at less than half of
+  both rates in all of them, the solver does not look further.
 - Some systems switch back and forth without end, such as `x' = -sign(x)` at zero.
   After 60 crossings very close together, the engine takes steps of `maxstep / 20` and
   accepts their error, until the switching stops.

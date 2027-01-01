@@ -25,6 +25,7 @@ struct BlockRunner{B <: AbstractBlock, Y, X, Z, U, C}
     clock::Base.RefValue{Float64}
     every::Int                      # ticks between samples, 0 if continuous, -1 if at each trigger
     on::C                           # its conditions now
+    wasOn::C                        # the same, after the last event
     due::Base.RefValue{Bool}        # whether to run now; always true unless sampled
     signals::Vector{Float64}        # the storage that `y` is part of
     changes::Vector{SignalChange}   # made to the outputs, normally none
@@ -137,28 +138,31 @@ function run_turning!(runner::BlockRunner, values)
 end
 
 # Nothing happens in a block that does not run, nor when it starts.
-function run_conditions!(runner::BlockRunner, wasOn, mode)
-    runner.gate.active || return (copyto!(runner.on, wasOn); nothing)
+function run_conditions!(runner::BlockRunner, mode)
+    runner.gate.active || return (copyto!(runner.on, runner.wasOn); nothing)
     conditions!(runner.on, runner.block, runner.x, runner.z, runner.u, runner.clock[])
     if mode === :decide && runner.fresh[]
-        copyto!(wasOn, runner.on)
+        copyto!(runner.wasOn, runner.on)
         runner.fresh[] = false
     end
     return nothing
 end
-function run_event!(runner::BlockRunner, k)
-    (event!(runner.x, runner.block, k, runner.on[k], runner.z, runner.u, runner.clock[]);
-        nothing)
+function run_events!(runner::BlockRunner)
+    for k in eachindex(runner.on)
+        runner.on[k] == runner.wasOn[k] ||
+            event!(runner.x, runner.block, k, runner.on[k], runner.z, runner.u, runner.clock[])
+    end
+    return nothing
 end
-function run_trial!(runner::BlockRunner, wasOn)
-    (runner.gate.active && trial_state!(runner.x, runner.block, wasOn); nothing)
+function run_trial!(runner::BlockRunner)
+    (runner.gate.active && trial_state!(runner.x, runner.block, runner.wasOn); nothing)
 end
-function run_hold!(runner::BlockRunner, wasOn)
-    (runner.gate.active && hold_state!(runner.x, runner.block, wasOn); nothing)
+function run_hold!(runner::BlockRunner)
+    (runner.gate.active && hold_state!(runner.x, runner.block, runner.wasOn); nothing)
 end
 function run_accept!(runner::BlockRunner, t)
     (
-        runner.every == 0 && runner.gate.active &&
+        runner.gate.active &&
             accept!(runner.z, runner.block, runner.x, runner.u, t);
         nothing)
 end
@@ -174,6 +178,12 @@ end
 struct SignalSlot
     range::UnitRange{Int}
     size::Dims
+end
+
+# Whether a block has its own method of a function from `interface.jl`, instead of the one that does nothing.
+function has_own_method(f, x, block::AbstractBlock, others...)
+    usual = which(f, Tuple{Any, AbstractBlock, map(_ -> Any, others)...})
+    return which(f, typeof((x, block, others...))) !== usual
 end
 
 # What the signals in storage were computed from, so that the same evaluation is not made twice.
@@ -198,7 +208,13 @@ struct CompiledModel
     multiples::Vector{Int}            # the different sample periods, in ticks
     on::Vector{Bool}                  # conditions of all blocks, as last evaluated
     wasOn::Vector{Bool}              # the same, after the last event
-    watchers::Vector{Tuple{BlockRunner, UnitRange{Int}}}   # blocks with conditions
+    # The blocks that have something to do in each part of a step. Calling the others would take most of the time.
+    # Keep the runners out of tuples, as taking one out of a tuple copies it and is slow.
+    watchers::Vector{BlockRunner}     # blocks with conditions
+    limited::Vector{BlockRunner}      # those that may move a state to or past a limit
+    moving::Vector{BlockRunner}       # blocks with continuous states
+    sampled::Vector{BlockRunner}      # blocks that run at ticks
+    accepting::Vector{BlockRunner}    # continuous blocks that remember completed steps
     turning::Vector{Float64}          # values whose turns matter, as last evaluated
     turners::Vector{Tuple{BlockRunner, UnitRange{Int}}}    # blocks with such values
     largestStep_s::Float64
@@ -241,16 +257,15 @@ function compile(model::Model; form = identity)
         firstState:length(x)
     end
     dx = zero(x)
-    on = Bool[]
+    on, wasOn = Bool[], Bool[]
     conditionRanges = map(model.blocks) do block
         firstCondition = length(on) + 1
-        append!(on, fill(false, condition_count(block)))
+        foreach(values -> append!(values, fill(false, condition_count(block))), (on, wasOn))
         firstCondition:length(on)
     end
     clock = Ref(0.0)
 
     runners = BlockRunner[]
-    watchers = Tuple{BlockRunner, UnitRange{Int}}[]
     turning, turners = Float64[], Tuple{BlockRunner, UnitRange{Int}}[]
     (order, loops), owner = sorted_blocks(model), zeros(Int, signalCount)
     kept, always = zero(signals), always_on()
@@ -276,11 +291,10 @@ function compile(model::Model; form = identity)
         push!(runners,
             BlockRunner(block, y, view(dx, range), view(x, range),
                 z, copy(z), u, clock, every,
-                view(on, conditionRanges[i]), Ref(every <= 0), signals, SignalChange[], gate,
+                view(on, conditionRanges[i]), view(wasOn, conditionRanges[i]), Ref(every <= 0), signals, SignalChange[], gate,
                 isempty(ranges) ? (1:0) : first(ranges[1]):last(ranges[end]), kept, Ref(true), Ref(false)))
         gate === always || push!(gate.members, runners[end])
         foreach(j -> owner[outputSlots[(i, j)].range] .= length(runners), eachindex(outports(block)))
-        isempty(conditionRanges[i]) || push!(watchers, (runners[end], conditionRanges[i]))
         if every == 0 && turn_count(block) > 0
             append!(turning, zeros(turn_count(block)))
             push!(turners, (
@@ -313,10 +327,18 @@ function compile(model::Model; form = identity)
     end
 
     times = Float64[t for block in model.blocks for t in switch_times(block)]
+    watchers = filter(runner -> !isempty(runner.on), runners)
+    limited = filter(watchers) do (; x, block, wasOn)
+        has_own_method(trial_state!, x, block, wasOn) || has_own_method(hold_state!, x, block, wasOn)
+    end
+    accepting = filter(runners) do (; z, block, x, u, every)
+        every == 0 && has_own_method(accept!, z, block, x, u, 0.0)
+    end
     return CompiledModel(
         runners, solvers, signals, x, dx, clock, LastEvaluation(copy(x), NaN, false), slots,
         sort!(unique!(times)), base_s, multiples,
-        on, copy(on), watchers, turning, turners,
+        on, wasOn, watchers, limited, filter(runner -> !isempty(runner.x), runners),
+        filter(runner -> runner.every > 0, runners), accepting, turning, turners,
         minimum(largest_step, model.blocks; init = Inf),
         minimum(usual_step, model.blocks; init = Inf),
         model.names[order], owner, kept, filter(runner -> runner.block isa GateControl, runners),
@@ -332,7 +354,7 @@ port_view(signals, range, size::Dims{2}) = reshape(view(signals, range), size)
 # Set `compiled.x`, but states that a limit holds stay there. See `hold_state!`.
 function set_held_states!(compiled::CompiledModel, x)
     copyto!(compiled.x, x)
-    foreach(((runner, range),) -> run_hold!(runner, view(compiled.wasOn, range)), compiled.watchers)
+    foreach(run_hold!, compiled.limited)
     return compiled.x
 end
 
@@ -367,13 +389,9 @@ forget_evaluation!(compiled::CompiledModel) = (compiled.evaluated.isValid = fals
 # With `trying`, `x` is only a guess inside a step, made before any event is handled.
 function evaluate_derivatives!(dx, compiled::CompiledModel, x, t; trying = false, hold = false, reuse = false)
     evaluate_outputs!(compiled, x, t; hold, reuse)
-    if trying
-        for (runner, range) in compiled.watchers
-            run_trial!(runner, view(compiled.wasOn, range))
-        end
-    end
+    trying && foreach(run_trial!, compiled.limited)
     fill!(compiled.dx, 0)
-    foreach(run_derivatives!, compiled.runners)
+    foreach(run_derivatives!, compiled.moving)
     copyto!(dx, compiled.dx)
     return nothing
 end
@@ -439,29 +457,26 @@ end
 
 # All conditions, now. The model must have been evaluated.
 function current_conditions(compiled::CompiledModel, mode = compiled.usualMode)
-    for (runner, range) in compiled.watchers
-        run_conditions!(runner, view(compiled.wasOn, range), mode)
+    for runner in compiled.watchers     # with `foreach`, each call would allocate memory for `mode`
+        run_conditions!(runner, mode)
     end
     return compiled.on
 end
 
 # Tell blocks about conditions that changed. Returns whether any did.
 function run_events!(compiled::CompiledModel)
-    for (runner, range) in compiled.watchers, (k, i) in enumerate(range)
-
-        compiled.on[i] == compiled.wasOn[i] || run_event!(runner, k)
-    end
-    changed = compiled.on != compiled.wasOn
-    changed && forget_evaluation!(compiled)
+    compiled.on == compiled.wasOn && return false
+    foreach(run_events!, compiled.watchers)
+    forget_evaluation!(compiled)
     copyto!(compiled.wasOn, compiled.on)
-    return changed
+    return true
 end
 
 # Choose which sampled blocks run at this tick, or none of them for `nothing`.
 function set_due!(compiled::CompiledModel, tick)
     forget_evaluation!(compiled)
-    for runner in compiled.runners
-        runner.every > 0 && (runner.due[] = tick !== nothing && tick % runner.every == 0)
+    for runner in compiled.sampled
+        runner.due[] = tick !== nothing && tick % runner.every == 0
     end
 end
 
@@ -469,5 +484,5 @@ end
 # neither of which changes here, so the order of blocks does not matter.
 function update_states!(compiled::CompiledModel)
     forget_evaluation!(compiled)
-    foreach(runner -> runner.every > 0 && run_update!(runner), compiled.runners)
+    foreach(run_update!, compiled.sampled)
 end

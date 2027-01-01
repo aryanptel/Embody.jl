@@ -222,7 +222,7 @@ function record!(simulation::Simulation, x, t, seenByBlocks = t)
     compiled = simulation.compiled
     evaluate_outputs!(compiled, x, seenByBlocks; reuse = true)
     keep_row!(simulation, t)
-    foreach(runner -> run_accept!(runner, t), compiled.runners)
+    foreach(runner -> run_accept!(runner, t), compiled.accepting)
     forget_evaluation!(compiled)
     keep_signals!(compiled)
 end

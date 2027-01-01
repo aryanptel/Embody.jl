@@ -6,7 +6,8 @@ end
 module SimulateTests
 
 using Embody, Test
-using Embody: compile, evaluate_derivatives!
+using Embody: compile, conditions_changed!, evaluate_derivatives!, run_events!, set_due!, set_held_states!,
+              update_states!
 
 function build(blocks, connections)
     model = Model("test")
@@ -175,6 +176,51 @@ end
         bytes(dx, compiled, x)
         @test bytes(dx, compiled, x) == 0
     end
+end
+
+# A block that stores the last time of a completed step, by a method for a group of blocks.
+abstract type Remembering <: AbstractBlock end
+struct LastTime <: Remembering end
+Embody.outports(::LastTime) = (Port(:out),)
+Embody.initial_discrete(::LastTime) = [0.0]
+Embody.outputs!(y, ::LastTime, x, z, u, t) = (y[1][] = z[1]; nothing)
+Embody.accept!(z, ::Remembering, x, u, t) = (z[1] = t; nothing)
+
+@testset "only blocks that have something to do are called in a step" begin
+    model = build(
+        ["w" => Sine(), "x" => Integrator(0; lower = -1, upper = 1), "free" => Integrator(), "r" => Relay(0.5, -0.5),
+            "s" => Switch(), "l" => Logic("not"), "c" => Compare(">"), "h" => ZeroOrderHold(0.1),
+            "d" => TimeDelay(0.1), "last" => LastTime()],
+        ["w.out" => "x.in", "x.out" => "free.in", "w.out" => "r.in", "w.out" => "s.in1", "x.out" => "s.control",
+            "r.out" => "s.in2", "r.out" => "l.in1", "w.out" => "c.in1", "x.out" => "c.in2", "s.out" => "h.in", "w.out" => "d.in"])
+    compiled = compile(model)
+    names(runners) = Set(compiled.names[findfirst(==(runner), compiled.runners)] for runner in runners)
+    @test names(compiled.limited) == Set(["x"])
+    @test names(compiled.moving) == Set(["x", "free", "r"])
+    @test names(compiled.sampled) == Set(["h"])
+    @test names(compiled.accepting) == Set(["d", "last"])
+    @test issubset(["x", "r", "s"], names(compiled.watchers))
+
+    # The time of the last step but one, as the output is computed before the step is completed.
+    result = simulate(build(["last" => LastTime()], []); stop = 1, method = "euler", step = 0.25)
+    @test result["last.out"][end] == 0.75
+
+    # None of the rest of a step allocates memory either.
+    dx, x = zero(compiled.x), copy(compiled.x)
+    function step!(t)
+        conditions_changed!(compiled, x, t)
+        set_held_states!(compiled, x)
+        evaluate_derivatives!(dx, compiled, x, t; trying = true, hold = true)
+        set_due!(compiled, 0)
+        conditions_changed!(compiled, x, t, :decide)
+        run_events!(compiled)
+        update_states!(compiled)
+        set_due!(compiled, nothing)
+    end
+    bytes(t) = @allocated step!(t)
+    foreach(bytes, (0.1, 4.1, 0.1, 4.1))     # compile everything first
+    @test bytes(0.1) == 0
+    @test bytes(4.1) == 0       # with events
 end
 
 end

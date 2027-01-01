@@ -121,6 +121,11 @@ be judged once the model is finished: unconnected inputs and algebraic loops tha
 To evaluate the model at a time `t`, the engine calls `outputs!` on each block in
 sorted order, then `derivatives!` on each block with continuous states.
 
+**Only blocks with something to do.** Julia looks up the method for each block when it is called, which often takes
+longer than the block's own work. So `compile` makes lists of the blocks that matter in each part of a step: those with
+conditions, with continuous states, with samples, and with their own method of `accept!`, `trial_state!` or
+`hold_state!`. A loop over blocks must not take them out of tuples, as that copies a `BlockRunner` and is slow.
+
 **No evaluation twice.** A run often needs the signals again at the same time and states: the last stage of a
 solver step is also where conditions are checked and signals are recorded. `evaluate_outputs!` then
 keeps what is in storage, if the caller allows that with `reuse`. So any code that changes something else that

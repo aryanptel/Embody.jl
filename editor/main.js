@@ -274,12 +274,18 @@ onOpenEmpty((x, y) => openMenu(x, y, blockFinder(x, y), html("div", { class: "me
   menuItem("Auto arrange", autoArrange, { disabled: app.doc.blocks.length < 2, title: "Place the blocks and wires so that few wires cross" }),
   menuItem("Fit in the window", fit, { disabled: app.doc.blocks.length === 0 })));
 
+let arranging = false;
 const autoArrange = guard(async () => {
+  if (arranging) return;
   await finishTyping();
-  const crossings = await arrangeDiagram();
+  arranging = true;
+  toast("Arranging the diagram …", 6);
+  let crossings;
+  try { crossings = await arrangeDiagram(); } finally { arranging = false; }
   if (!crossings) return toast("The diagram changed while it was being arranged, so it was left as it is.");
   fit();
-  toast(`Arranged. Wire crossings: ${crossings.before} before, ${crossings.after} now. Undo brings the old places back.`, 6);
+  const { before, after, resized } = crossings;
+  toast(`Arranged. Wire crossings: ${before} before, ${after} now.${resized ? ` ${resized} ${resized === 1 ? "block has" : "blocks have"} a new size.` : ""} Undo brings the old diagram back.`, 6);
 });
 
 function group() {

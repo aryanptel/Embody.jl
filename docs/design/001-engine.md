@@ -125,6 +125,8 @@ the loop computes them again, and Newton's method changes the guess until both a
 - It starts from the last solution, then from 0, 1 and -1, and from what one pass
   makes of those. So where there are several solutions, a run
   follows one of them.
+- If a loop has many solutions near the last one, Newton's method fails. A simulation then keeps the last
+  solution if it still fits, with a warning. `trim` and `linearise` do not, as there is no linear model.
 - The derivatives come from small differences and are kept while they lead to a solution quickly. A
   linear loop then takes about three passes.
 - It goes on until rounding stops it. A looser tolerance would disturb the search for events and the

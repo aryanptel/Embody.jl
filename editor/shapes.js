@@ -6,7 +6,7 @@ import { app, controlPort, fullName, place, portsOf, settingValue, typeOf } from
 import { formatValue } from "./values.js";
 
 export const GRID = 10;
-const PORT_GAP = 20;
+export const PORT_GAP = 20;
 const SIZE_STEP = 20;
 const LOW = 20;            // height of a block made as low as it can be, for columns of many constants
 const BAR_GAP = 5;         // between the bar of a Mux or Demux and its outputs, which are on the grid

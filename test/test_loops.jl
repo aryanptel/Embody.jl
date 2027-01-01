@@ -107,11 +107,32 @@ end
 
 @testset "loops without a single solution" begin
     itself(block) = build(["g" => block], ["g.out" => "g.in"])
-    @test_throws "algebraic loop: `g` → `g` could not be solved at t = 0.0 s" simulate(itself(Gain(1)); stop = 1)
+    @test_throws "algebraic loop: `g` → `g` could not be solved at t = 0.0 s" simulate(itself(Formula("in + 1"; inputs = "in")); stop = 1)
     @test_throws "could not be solved" simulate(feedback(Constant(1), Gain(-1)); stop = 1)
     # y = sqrt(r - y - 1) - 1 is at least -1, which needs r ≥ 0, but r falls to -3.
     model = feedback(Step(; time = 0.5, before = 4, after = -3), Formula("sqrt(in - 1) - 1"; inputs = "in"))
     @test_throws "could not be solved at t = 0.5 s" simulate(model; stop = 1)
+end
+
+@testset "a starting guess that already solves the loop" begin
+    # Every value solves y = y, so it stays at the guess, which is 0. One warning is enough for a run.
+    itself = build(["g" => Gain(1)], ["g.out" => "g.in"])
+    for options in ((;), (; step = 0.1))
+        result = @test_logs (:warn, r"algebraic loop: `g` → `g` has more than one solution at t = 0.0 s") simulate(
+            itself; stop = 1, options...)
+        @test all(==(0), result["g.out"])
+    end
+    # y = y + r is solved by the guess until r is no longer 0.
+    model = build(["r" => Step(; time = 0.5), "s" => Sum("++")], ["r.out" => "s.in1", "s.out" => "s.in2"])
+    @test_logs (:warn, r"more than one solution") @test_throws "could not be solved at t = 0.5 s" simulate(model; stop = 1)
+    # A controller that starts with its own output: once it runs, its state decides. Its error is 0 until t = 0.5.
+    model = build(["r" => Step(; time = 0.5), "k" => Gain(1), "c" => Integrator(; start = "input")],
+        ["r.out" => "c.in", "c.out" => "k.in", "k.out" => "c.x0"])
+    result = @test_logs (:warn, r"more than one solution at t = 0.0 s") simulate(model; stop = 1)
+    @test result["c.out"] ≈ max.(result.time .- 0.5, 0) atol=1e-6
+    # No linear model describes such a loop.
+    @test_throws "could not be solved" linearise(build(["r" => Constant(0), "s" => Sum("++")],
+            ["r.out" => "s.in1", "s.out" => "s.in2"]), "r.out", "s.out")
 end
 
 @testset "a block that feeds itself" begin

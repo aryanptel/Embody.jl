@@ -77,6 +77,25 @@ for (const [example, most] of [["fly_aircraft", 6], ["six_dof_aircraft", 0]]) aw
   assert.equal(await documentText(), old);
 });
 
+// The places of both ends of the wires into a block.
+const endsOf = name => page.evaluate(async name => {
+  const { app, split, findBlock } = await import("./model.js"), { portPosition } = await import("./shapes.js");
+  const at = (path, output) => { const [block, port] = split(path); return portPosition(findBlock(block), port, output).y; };
+  return app.doc.connections.filter(c => split(c.to)[0] === name).map(c => [at(c.from, true), at(c.to, false)]);
+}, name);
+
+await check("a block with several ports grows, so that its wires run straight", async () => {
+  await show("fly_aircraft");
+  const height = async () => (await boxes()).find(b => b.name === "aircraft").h, old = await height();
+  await arrange();
+  const grown = await height();
+  assert.ok(grown > old, `${old} became ${grown}`);
+  assert.match(await toast.textContent(), /new size/);
+  for (const [from, to] of await endsOf("aircraft")) assert.equal(from, to);
+  await arrange();
+  assert.equal(await height(), grown);        // it does not grow again
+});
+
 await check("a flipped block stays in the path that runs back", async () => {
   await show("digital_motor_control");
   await page.evaluate(async () => { const model = await import("./model.js"); model.enter(["motor"]); model.app.onChange(); });

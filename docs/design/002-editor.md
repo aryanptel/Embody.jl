@@ -54,12 +54,20 @@ The Package explorer (`src/packages.jl`, `editor/packages.js`) lists the package
 `arrange.js` gives the blocks, their ports and the wires to ELK, an existing layout library, and puts the places it finds on the
 grid. The library is loaded only when it is first needed.
 
-- The library starts from a random order of the blocks, so the page asks it for up to 8 arrangements, always the same ones. It keeps
-  the one with the fewest crossings, and the shortest wires if several have as few. After 1 s it asks for no more.
+- ELK finds one arrangement for given block sizes. So the page tries several ways to divide the blocks into columns and to place them,
+  always the same ones, and then other heights for the blocks in the best three arrangements.
+- Only blocks with at least two ports on the left or right side get another height. It spreads the ports, so that wires from blocks above
+  each other arrive straight. The search begins at the smallest height, so arranging again does not make blocks higher and higher.
+  Widths stay, and so do round Sum blocks.
+- Each arrangement has a cost in units of wire length. A crossing costs 2000, a bend 60, and each unit of height 1. So a block grows only
+  where that saves crossings, bends or length, and crossings count most.
+- At the end, single blocks move up or down by up to 60 units if that makes the cost smaller, which removes small steps in wires.
+- Four workers of the browser (`arrangeWorker.js`) run ELK at the same time. The page stays usable meanwhile, and a diagram changed in the
+  meantime is left as it is. After 3 s the page tries nothing new, so a very large diagram can end differently on a slower computer.
 - Wires normally find their own way, because such wires adapt better when a block is moved. The paths of the
   library are stored as `bends` only if they cross less.
 - Flipped blocks belong in a path that runs back to the left, so their wires are given to the library the other way round.
-- Block sizes and flips do not change, and neither do the insides of subsystems.
+- Flips do not change, and neither do the insides of subsystems.
 - `editor/elk.bundled.js` is the published file of elkjs 0.12.2. Replace it as a whole, and do not edit it.
 
 ## Putting a block into a wire

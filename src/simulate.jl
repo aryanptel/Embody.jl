@@ -1,7 +1,7 @@
 """
     simulate(model; stop, start = 0.0, pace = 0, reltol = 1e-6, abstol = 1e-8,
              maxstep = nothing, save = nothing, from = nothing)
-    simulate(model; stop, method = "stiff", ...)
+    simulate(model; stop, method = "stiff", ...)        # or "ode45", "ode23"
     simulate(model; stop, step, method = "rk4", ...)
 
 Simulate `model` from `start` to `stop` seconds and return a
@@ -25,6 +25,11 @@ short steps of `maxstep / 20` instead.
 `method = "stiff"` uses a solver for models that mix very fast and very slow parts, such as a
 quick actuator on a slow aircraft. The usual one, `"variable"`, must then take tiny
 steps throughout. In other models `"variable"` is normally faster.
+
+`method = "ode45"` and `"ode23"` use the same methods as the Simulink® solvers of these names, by Dormand and Prince and
+by Bogacki and Shampine. They can be faster than `"variable"` in a model that is stopped very often, by short sample times
+or many switches: `"ode23"` with loose tolerances such as `reltol = 1e-3`, and `"ode45"` with tighter ones. In other
+models `"variable"` is normally as fast and more accurate. Simulink® normally uses `reltol = 1e-3`.
 
 With `step`, every step has that length instead, in seconds. A run then takes a fixed
 amount of work and gives the same numbers each time, as in a real-time program, but

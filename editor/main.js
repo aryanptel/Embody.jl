@@ -26,11 +26,11 @@ let modelOfRun = null;     // the model as it was when last run
 
 // ---- Drawing everything ----
 
-// Everything that affects the results of a run, so not where blocks and wires are.
-const isLayout = (key, value) => (key === "layout" && typeof value === "object" && !Array.isArray(value)) || (key === "bends" && Array.isArray(value));
+// Everything that affects the results of a run, so not where blocks and wires are, nor how a scope shows its signals.
+const isLayout = (key, value, owner) => (key === "layout" && (owner.type === "Scope" || typeof value === "object" && !Array.isArray(value))) || (key === "bends" && Array.isArray(value));
 const essentials = () => { const { name, analysis, linear_points, ...rest } = app.root;
   if (rest.simulation.from === "trim") rest.analysis = analysis;
-  return JSON.stringify([rest, usedFromWorkspace()], (key, value) => isLayout(key, value) ? undefined : value); };
+  return JSON.stringify([rest, usedFromWorkspace()], function (key, value) { return isLayout(key, value, this) ? undefined : value; }); };
 
 app.onChange = () => {
   draw();
@@ -49,7 +49,7 @@ app.onChange = () => {
   if (document.activeElement !== byId("step")) byId("step").value = step;
   byId("solver").value = solver;
   byId("step-size").hidden = !fixed;
-  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${solver === "stiff" ? "Rodas5P" : "Tsit5"}`)
+  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${VARIABLE_SOLVERS[solver]}`)
     + (from === "trim" ? ", from the trimmed point" : "");
   const name = file?.path?.split(/[\\/]/).at(-1) ?? file?.name ?? (app.linked ? "In the Julia workspace, not saved to a file" : "Not saved to a file");
   byId("file-name").textContent = (isDirty() ? "● " : "") + name;
@@ -73,7 +73,8 @@ app.onChange = () => {
 };
 
 // Show another diagram of the model.
-const isFixed = solver => solver !== "variable" && solver !== "stiff";
+const VARIABLE_SOLVERS = { variable: "Tsit5", ode45: "ode45 (Dormand–Prince)", ode23: "ode23 (Bogacki–Shampine)", stiff: "Rodas5P" };
+const isFixed = solver => !(solver in VARIABLE_SOLVERS);
 
 function goTo(path) {
   enter(path);
@@ -274,12 +275,18 @@ onOpenEmpty((x, y) => openMenu(x, y, blockFinder(x, y), html("div", { class: "me
   menuItem("Auto arrange", autoArrange, { disabled: app.doc.blocks.length < 2, title: "Place the blocks and wires so that few wires cross" }),
   menuItem("Fit in the window", fit, { disabled: app.doc.blocks.length === 0 })));
 
+let arranging = false;
 const autoArrange = guard(async () => {
+  if (arranging) return;
   await finishTyping();
-  const crossings = await arrangeDiagram();
+  arranging = true;
+  toast("Arranging the diagram …", 6);
+  let crossings;
+  try { crossings = await arrangeDiagram(); } finally { arranging = false; }
   if (!crossings) return toast("The diagram changed while it was being arranged, so it was left as it is.");
   fit();
-  toast(`Arranged. Wire crossings: ${crossings.before} before, ${crossings.after} now. Undo brings the old places back.`, 6);
+  const { before, after, resized } = crossings;
+  toast(`Arranged. Wire crossings: ${before} before, ${after} now.${resized ? ` ${resized} ${resized === 1 ? "block has" : "blocks have"} a new size.` : ""} Undo brings the old diagram back.`, 6);
 });
 
 function group() {

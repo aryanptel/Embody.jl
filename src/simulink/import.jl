@@ -46,9 +46,10 @@ mutable struct SimulinkImporter
     times::IdDict{Any, Any}             # settings of a block => its `BlockTime`
     unsure::Vector{String}              # blocks that may have a sample time that the file does not show
     booleans::IdDict{Any, Symbol}       # settings of a `Switch` => whether its middle input is Boolean
+    held::IdDict{Any, Bool}             # settings of the blocks whose outputs may need a `ZeroOrderHold`
 end
 function SimulinkImporter(file, variables, workspace)
-    SimulinkImporter(file, variables, workspace, Dict(), Dict(), IdDict(), [], IdDict())
+    SimulinkImporter(file, variables, workspace, Dict(), Dict(), IdDict(), [], IdDict(), IdDict())
 end
 
 function look_up(im::SimulinkImporter, name)
@@ -179,6 +180,10 @@ struct ConvertedBlock
     outputs::Vector{Pair{String, Dims}}
     converted::Int
     notes::Vector{ImportNote}
+    period::Any                         # for a `ZeroOrderHold` at each output, or nothing
+end
+function ConvertedBlock(entry, inputs, controls, outputs, converted, notes)
+    ConvertedBlock(entry, inputs, controls, outputs, converted, notes, nothing)
 end
 
 # Ends of signals. They have no output in Embody that anything could need.
@@ -278,18 +283,24 @@ end
 # Put the converted blocks together, with a few more that Simulink does not need.
 function join_level(blocks, names, results, sizes, sources, signal_names, path, own_path)
     entries, connections, layout = Dict{String, Any}[], Dict{String, Any}[], Dict{String, Any}()
-    notes, taken, signals = ImportNote[], Set(names), Set{String}()
+    notes, taken, signals, boxes = ImportNote[], Set(names), Set{String}(), Box[]
+    covered = Box[]         # with the names of the blocks
     foreach(result -> append!(notes, result.notes), results)
     for (name, block, result) in zip(names, blocks, results)
         push!(entries, merge(result.entry, Dict("name" => name)))
         layout[name] = place_of(block, result)
+        push!(boxes, box_of(block, result, layout[name]))
+        push!(covered, with_name(last(boxes), name, get(layout[name], "flipped", false),
+            result.entry["type"] == "Constant" && haskey(layout[name], "height")))
     end
-    function add_helper!(target, k, entry)
+    # A block that feeds these inputs of a target. It stands beside them if there is room.
+    function add_helper!(target, ports, entry)
         name = unused_name("$(names[target])_$(entry["type"] == "Mux" ? "copies" : "zero")", taken)
         push!(taken, name)
         push!(entries, merge(entry, Dict("name" => name)))
-        at = layout[names[target]]
-        layout[name] = Dict{String, Any}("x" => at["x"] - 60, "y" => at["y"] + 50 * (k - 1))
+        y = sum(port -> port_height(boxes[target], results[target], port), ports) / length(ports)
+        layout[name], box = place_beside(covered, target, boxes[target], y, get(layout[names[target]], "flipped", false), name, entry)
+        push!(covered, box)
         return name
     end
     function wire!(from, to, source)
@@ -306,28 +317,38 @@ function join_level(blocks, names, results, sizes, sources, signal_names, path, 
     for (k, (block, result)) in enumerate(zip(blocks, results))
         ends = [[("in", j, port, size) for (j, (port, size)) in enumerate(result.inputs)];
                 [(side, 1, side, size) for (side, size) in result.controls]]
+        function is_open((side, j, _, _))
+            source = get(sources, (k, side, j), nothing)
+            return source === nothing || source[2] != "out" || source[3] > length(results[source[1]].outputs)
+        end
+        open_ends, zeros_of = filter(is_open, ends), Dict{Dims, String}()
         for (side, j, port, size) in ends
-            to, source = "$(names[k]).$port", get(sources, (k, side, j), nothing)
-            driver = source === nothing ? nothing : results[source[1]]
-            if source === nothing || source[2] != "out" || source[3] > length(driver.outputs)
+            to = "$(names[k]).$port"
+            if is_open((side, j, port, size))
                 result.converted == 0 && continue       # it has to be filled anyway
-                zero_value = size == () ? 0.0 : plain(zeros(size))
-                helper = add_helper!(k, j, entry("Constant"; value = zero_value))
+                # One constant for all open inputs of this size.
+                helper = get!(zeros_of, size) do
+                    zero_value = size == () ? 0.0 : plain(zeros(size))
+                    ports = [other_port for (_, _, other_port, other_size) in open_ends if other_size == size]
+                    add_helper!(k, ports, entry("Constant"; value = zero_value))
+                end
                 push!(connections, Dict{String, Any}("from" => "$helper.out", "to" => to))
                 push!(notes, ImportNote(path * plain_text(block.name), block.type, :different,
                     "its input $j is not connected; Simulink takes 0, so `$helper` now gives that", own_path * names[k]))
                 continue
             end
-            port_name, given = driver.outputs[source[3]]
+            source = sources[(k, side, j)]
+            port_name, given = results[source[1]].outputs[source[3]]
             from = "$(names[source[1]]).$port_name"
             if given != size       # a scalar for a vector: the only case that `fits` lets through
-                helper = add_helper!(k, j, entry("Mux"; inputs = only(size)))
+                helper = add_helper!(k, [port], entry("Mux"; inputs = only(size)))
                 foreach(i -> wire!(from, "$helper.in$i", source), 1:only(size))
                 from = "$helper.out"
             end
             wire!(from, to, source)
         end
     end
+    foreach((name, result) -> add_holds!(entries, connections, layout, taken, name, result), names, results)
     of_type(type) = [names[k] for k in eachindex(blocks) if blocks[k].type == type]
     output_sizes = Dims[only(sizes[k]) for k in eachindex(blocks) if blocks[k].type == "Outport"]
     return ConvertedLevel(
@@ -336,8 +357,29 @@ function join_level(blocks, names, results, sizes, sources, signal_names, path, 
         sum(result -> result.converted, results; init = 0), notes)
 end
 
+# Put a `ZeroOrderHold` between each output of a block and everything that uses it, if the block is sampled in Simulink.
+function add_holds!(entries, connections, layout, taken, name, result)
+    result.period === nothing && return
+    at = layout[name]
+    for (k, (port, size)) in enumerate(result.outputs)
+        from = "$name.$port"
+        users = filter(wire -> wire["from"] == from, connections)
+        isempty(users) && continue
+        hold = unused_name("$(name)_hold", taken)
+        push!(taken, hold)
+        push!(entries, merge(entry("ZeroOrderHold"; result.period, size = size_setting(size)), Dict("name" => hold)))
+        foreach(wire -> wire["from"] = "$hold.out", users)
+        push!(connections, Dict{String, Any}("from" => from, "to" => "$hold.in"))
+        flipped = get(at, "flipped", false)
+        layout[hold] = Dict{String, Any}("x" => at["x"] + (flipped ? -60 : 60), "y" => at["y"] + 50 * (k - 1))
+        flipped && (layout[hold]["flipped"] = true)
+    end
+end
+
 # Simulink draws smaller blocks than the editor, so they get more room.
 const DRAWING_SCALE = 1.5
+# The editor can draw a constant at half its usual height. Simulink's own constants are 30 high.
+const LOW_IN_SIMULINK = 20
 function place_of(block, result)
     corners = numbers_in(get(block.settings, "Position", ""))
     length(corners) == 4 || (corners = [0, 0, 40, 40])
@@ -346,8 +388,12 @@ function place_of(block, result)
     at = if result.entry["type"] == "Subsystem"
         Dict{String, Any}("x" => on_grid(left), "y" => on_grid(top),
             "width" => max(40, on_grid(right - left)), "height" => max(40, on_grid(bottom - top)))
+    elseif result.entry["type"] == "Constant" && bottom - top <= LOW_IN_SIMULINK * DRAWING_SCALE
+        # Such constants often stand in a column, close together. Halves are rounded up, to keep their distances.
+        Dict{String, Any}("x" => on_grid((left + right) / 2 - 20),
+            "y" => 10 * round(Int, (top + bottom) / 20, RoundNearestTiesUp) - 10, "height" => 20)
     else
-        height = max(40, 20 * max(length(result.inputs), length(result.outputs)))
+        height = usual_height(result)
         Dict{String, Any}("x" => on_grid((left + right) / 2 - 20), "y" => on_grid((top + bottom) / 2 - height / 2))
     end
     mirrored = get(block.settings, "BlockMirror", "off") == "on" ||
@@ -355,6 +401,69 @@ function place_of(block, result)
     turned = get(block.settings, "BlockRotation", "0") == "180"
     mirrored != turned && (at["flipped"] = true)
     return at
+end
+
+usual_height(result) = max(40, 20 * max(length(result.inputs), length(result.outputs)))
+
+# About where a block is in the editor, which finds the exact size from its settings.
+struct Box
+    left::Float64
+    top::Float64
+    width::Float64
+    height::Float64
+end
+function box_of(block, result, at)
+    corners = numbers_in(get(block.settings, "Position", ""))
+    drawn = length(corners) == 4 ? (corners[3] - corners[1]) * DRAWING_SCALE : 0
+    height = result.entry["type"] in ("Inport", "Outport") ? 20 : usual_height(result)
+    return Box(at["x"], at["y"], get(at, "width", max(40, drawn)), get(at, "height", height))
+end
+# A low constant has its name on the side without a port, and any other block below it.
+function with_name(box, name, flipped, is_low)
+    width = 6.2 * length(name) + 5
+    is_low && return Box(flipped ? box.left : box.left - width, box.top, box.width + width, box.height)
+    wider = max(box.width, width)
+    return Box(box.left + (box.width - wider) / 2, box.top, wider, box.height + 20)
+end
+touch(a::Box, b::Box) = a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height
+
+# How high an input of a block is. The editor puts them 20 apart, or more in a taller block, and the input that
+# runs a subsystem on top.
+function port_height(box, result, port)
+    k, count = findfirst(==(port) ∘ first, result.inputs), length(result.inputs)
+    k === nothing && return box.top
+    gap = 20 + 20 * max(0, floor((box.height - usual_height(result)) / count / 20))
+    return box.top + box.height / 2 + (k - (count + 1) / 2) * gap
+end
+
+# Place a small block that feeds a target, the block with this number, at the height `y`, where it covers no other
+# block. Returns its layout and the box of the block with its name.
+function place_beside(covered, number, target, y, flipped, name, entry)
+    is_low = entry["type"] == "Constant"
+    shown = is_low ? length(replace(toml_value(entry["value"]), ".0" => "")) : 0
+    width = is_low ? max(40, 20 * ceil(Int, (6.6 * min(shown, 20) + 16) / 20)) : 10
+    height = is_low ? 20 : max(40, 20 * entry["inputs"])
+    function place(aside, up)
+        left = flipped ? target.left + target.width + 40 + aside : target.left - 40 - width - aside
+        return 10 * round(Int, left / 10), 10 * round(Int, (y - height / 2) / 10) - up
+    end
+    around((left, top)) = with_name(Box(left, top, width, height), name, flipped, is_low)
+    # The way from there to the target must be free as well, or the wire would run through other blocks.
+    function is_free(at)
+        box = around(at)
+        space = Box(box.left - 10, box.top - 5, box.width + 20, box.height + 10)
+        from, to = flipped ? (target.left + target.width, at[1]) : (at[1] + width, target.left)
+        wire = Box(from + 1, at[2] + height / 2 - 5, to - from - 2, 10)
+        return !any(((k, other),) -> touch(space, other) || k != number && touch(wire, other), enumerate(covered))
+    end
+    # The nearest free place. Of two equally near ones, the wire is straighter from the one further aside.
+    steps = sort!([(aside, up) for aside in 0:20:400 for up in -400:10:400]; by = ((aside, up),) -> (aside + abs(up), abs(up), up))
+    found = findfirst(step -> is_free(place(step...)), steps)
+    left, top = at = place((found === nothing ? (0, 0) : steps[found])...)
+    layout = Dict{String, Any}("x" => left, "y" => top)
+    is_low && (layout["height"] = height)
+    flipped && (layout["flipped"] = true)
+    return layout, around(at)
 end
 
 # ---- One block ----
@@ -368,9 +477,12 @@ function convert_block(im, block, sizes, controls, path, own_path)
         triggered = block.type in TRIGGERED_LIBRARY || has_trigger(block)
         triggered || isempty(controls) || throw(ArgumentError("it has an input `$(first(first(controls)))`"))
         entry = SIMULINK_BLOCKS[block.type](c)
-        general_remarks!(c, entry)
         # Building it finds wrong values, and tells the ports.
         built = build_entry(im, entry)
+        # A formula without any name gives the same all the time.
+        is_fixed = entry["type"] == "Constant" || entry["type"] == "Formula" && !occursin(r"[a-z]", entry["expression"])
+        period = is_fixed ? nothing : held_period(c, built)
+        general_remarks!(c, is_fixed, period !== nothing)
         ports(list) = [string(port.name) => port.size for port in list]
         inputs = ports(inports(built))
         own_controls = triggered ? [pop!(inputs)] : []       # the last one is the trigger
@@ -379,7 +491,7 @@ function convert_block(im, block, sizes, controls, path, own_path)
         block.type in ("Inport", "From") || fits(sizes, last.(inputs)) || throw(ArgumentError(
             "its inputs are $(join(describe_size.(sizes), ", ")), which its counterpart `$(entry["type"])` does not take"))
         return ConvertedBlock(entry, inputs, own_controls, ports(outports(built)), 1,
-            [ImportNote(path, block.type, :different, remark, own_path) for remark in c.remarks])
+            [ImportNote(path, block.type, :different, remark, own_path) for remark in c.remarks], period)
     catch err
         err isa Union{ArgumentError, DomainError, InexactError, DimensionMismatch} || rethrow()
         return empty_subsystem(c, controls, message_of(err))

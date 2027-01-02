@@ -137,7 +137,7 @@ function form(block, { inputs, outputs }, room = 0) {
   };
   switch (block.type) {
     case "Subsystem": return { ...labelled([], true, true), control };
-    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.toml$/, ""), 20)], true, true), control };
+    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.(toml|ya?ml)$/, ""), 20)], true, true), control };
     case "Inport": case "Outport": return { outline: "pill", w: 40, h: 20, texts: [String(portNumber(block))] };
     case "Goto": case "From": {
       const tag = shorten(value(block, "tag"), 20);

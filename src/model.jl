@@ -81,7 +81,11 @@ function Base.show(io::IO, ::MIME"text/plain", model::Model)
              "(not connected)" for j in eachindex(inports(block))),
             ", ")
     end
-    rows = [[model.names[i], string(nameof(typeof(block))), wires(i, block)]
+    function type_name(block)
+        k = findfirst(type -> type.package !== nothing && block isa type.type, LIBRARY)
+        return k === nothing ? string(nameof(typeof(block))) : LIBRARY[k].name
+    end
+    rows = [[model.names[i], type_name(block), wires(i, block)]
             for (i, block) in enumerate(model.blocks)]
     print_lines(
         io, [title; "";

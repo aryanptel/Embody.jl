@@ -34,22 +34,22 @@ const snapWire = v => Math.round(v / 5) * 5;       // ports can lie at 5
 
 // Room for the name of a block. A port on that side leaves none, because wires have to reach it.
 function roomFor(block) {
-  const above = boxOf(block).nameAbove, side = above ? -1 : 1;
+  const { nameAbove: above, nameLeft: left, nameRight: right } = boxOf(block), side = above ? -1 : 1;
   const taken = allPorts(block).some(p => p.dy === side);
-  return { top: above && !taken ? NAME : 0, bottom: !above && !taken ? NAME : 0 };
+  return { left, right, top: above && !taken ? NAME : 0, bottom: !above && !taken && !left && !right ? NAME : 0 };
 }
 
 function describe(doc) {
   const known = new Set();
   const children = doc.blocks.map(block => {
-    const { x, y, w, h } = boxOf(block), { top, bottom } = roomFor(block);
+    const { x, y, w, h } = boxOf(block), { left, right, top, bottom } = roomFor(block);
     const ports = allPorts(block).map(p => {
       const id = (p.output ? "out:" : "in:") + p.path;
       known.add(id);
-      return { id, x: p.x - x, y: p.y - y + top, width: 0, height: 0,
+      return { id, x: p.x - x + left, y: p.y - y + top, width: 0, height: 0,
         layoutOptions: { "elk.port.side": p.dy > 0 ? "SOUTH" : p.dy < 0 ? "NORTH" : p.dx > 0 ? "EAST" : "WEST" } };
     });
-    return { id: block.name, width: w, height: h + top + bottom, ports, layoutOptions: { "elk.portConstraints": "FIXED_POS" } };
+    return { id: block.name, width: w + left + right, height: h + top + bottom, ports, layoutOptions: { "elk.portConstraints": "FIXED_POS" } };
   });
   const edges = doc.connections.flatMap(({ from, to }, index) => {
     const ends = ["out:" + from, "in:" + to];
@@ -193,7 +193,8 @@ async function findArrangement(doc) {
 function apply(doc, { layout: { children, edges }, heights }, left, top) {
   setHeights(doc, heights);
   for (const { id, x, y } of children) {
-    Object.assign(place(id), { x: snap(left + x), y: snap(top + y + roomFor(findBlock(id)).top) });
+    const room = roomFor(findBlock(id));
+    Object.assign(place(id), { x: snap(left + x + room.left), y: snap(top + y + room.top) });
   }
   forgetPaths(doc);
   for (const { id, back, sections } of edges) {
@@ -207,7 +208,7 @@ const forgetPaths = doc => { for (const { to } of doc.connections) setBends(to, 
 
 // Whether a block would lie on another one or its name, or too close to it.
 function isTight(doc, block) {
-  const around = b => { const { x, y, w, h } = boxOf(b), { top, bottom } = roomFor(b); return { x, y: y - top, right: x + w, bottom: y + h + bottom }; };
+  const around = b => { const { x, y, w, h } = boxOf(b), { left, right, top, bottom } = roomFor(b); return { x: x - left, y: y - top, right: x + w + right, bottom: y + h + bottom }; };
   const a = around(block);
   return doc.blocks.map(b => b === block ? null : around(b))
     .some(b => b && a.x < b.right + GRID && b.x < a.right + GRID && a.y < b.bottom + GRID && b.y < a.bottom + GRID);

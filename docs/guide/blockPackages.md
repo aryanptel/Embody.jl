@@ -81,10 +81,10 @@ end
 
 The editor makes a block from the defaults to find out its ports, so the defaults must be valid together.
 
-A model file has only the name of the type, such as `type = "Valve"`. So choose names that are not in the [block reference](../blocks.md),
-and that other packages are not likely to use. Julia cannot load a package with a name that is already taken. To use another name in files
-and in the editor than in Julia, give `register_block!` a `name`, such as `name = "WaterValve"`. Later changes of a name, or of the
-names of its settings, make existing files unreadable.
+A model file names the type with its package, such as `type = "WaterBlocks.Valve"`. So the name can be the same as in another package, or in
+Embody, and one model can use both blocks. The editor shows only `Valve`, and tells the package where it matters. To use another name in
+files and in the editor than in Julia, give `register_block!` a `name`, such as `name = "WaterValve"`. Embody adds the package itself.
+Later changes of the name of the package, of a block or of its settings make existing files unreadable.
 
 ## Using the package
 
@@ -98,8 +98,8 @@ open_editor()
 
 If the editor is already open, the new blocks appear when you go back to its window. They are shown as boxes with their names.
 
-A model file does not load the package that it needs. Without it, the message is ``unknown block type `Valve` ``. Load the package, and
-go back to the editor.
+A model file does not load the package that it needs. Without it, a message names the package and says whether it is in the
+Julia project. Load the package, and go back to the editor.
 
 ## Testing
 

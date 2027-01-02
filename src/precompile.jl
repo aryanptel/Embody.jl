@@ -14,7 +14,7 @@ using PrecompileTools: @compile_workload
         JSON.json(check_document(get_document(body), nothing, Place(EXAMPLE_FILES)))
         session = EditorSession("")
         JSON.json(run_document(session, get_document(body), Place(EXAMPLE_FILES)))
-        for solver in ("rk4", "stiff")
+        for solver in ("rk4", "stiff", "ode45", "ode23")
             doc["simulation"]["solver"] = solver
             JSON.json(run_document(session, get_document(body), Place(EXAMPLE_FILES)))
         end

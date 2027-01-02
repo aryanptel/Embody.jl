@@ -1,7 +1,7 @@
 // The Package explorer: the packages of blocks in the Julia project, and which of them the library shows.
 import { call } from "./api.js";
 import { byId, html, toast } from "./dom.js";
-import { app, check } from "./model.js";
+import { app, check, shortName } from "./model.js";
 import { thumbnail } from "./shapes.js";
 
 const dialog = byId("dialog");
@@ -47,7 +47,7 @@ function drawPackage({ name, version, source, state, reason, can_load }) {
     !loading && state === "failed" && html("p", { class: "complaint" }, `It could not be loaded: ${reason}${/[.!?]$/.test(reason) ? "" : "."}`,
       !can_load && " Restart Julia before you try again."),
     !loading && state === "loaded" && (blocks.length === 0 ? html("p", {}, "This package has no blocks for the library.")
-      : html("ul", {}, blocks.map(type => html("li", {}, thumbnail(type), html("span", {}, html("strong", {}, type.name), html("small", {}, type.summary)))))));
+      : html("ul", {}, blocks.map(type => html("li", {}, thumbnail(type), html("span", {}, html("strong", {}, shortName(type.name)), html("small", {}, type.summary)))))));
 }
 
 function drawPackages() {

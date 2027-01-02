@@ -16,6 +16,7 @@ using Sockets: UDPSocket, bind, getaddrinfo, recvfrom, send
 using StableRNGs: StableRNG
 using RecipesBase: @recipe, @series
 using REPL: TerminalMenus
+using OrdinaryDiffEqLowOrderRK: BS3, DP5
 using OrdinaryDiffEqRosenbrock: Rodas5P
 using OrdinaryDiffEqTsit5: Tsit5
 using NonlinearSolveFirstOrder: Dogbox, FastShortcutBoundedPolyalg
@@ -78,6 +79,7 @@ include("flatten.jl")
 include("order.jl")
 include("sampling.jl")
 include("loops.jl")
+include("groups.jl")
 include("compile.jl")
 include("live.jl")
 include("results.jl")

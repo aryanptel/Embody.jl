@@ -69,8 +69,28 @@ function work_out_times(im)
     times = solve_times(graph, shared_time(graph, im), shared_time(graph, im; alone = true))
     im.unsure = graph.unsure
     im.booleans = find_booleans(graph)
+    im.held = find_held(graph, times)
     return IdDict{Any, BlockTime}(node.block.settings => time
         for (node, time) in zip(graph.nodes, times) if node.rule != :pass)
+end
+
+# The sampled blocks that have no sample time here, by their settings. Only those count whose inputs may change in between:
+# otherwise the output changes at the right times anyway. A missing variable also counts, as its value is then needed.
+function find_held(graph, times)
+    held, sources = IdDict{Any, Bool}(), real_sources(graph)
+    for (k, node) in enumerate(graph.nodes)
+        node.rule == :pass && continue
+        time, type = times[k], library_block(node.block).type
+        (type in TIMED_BLOCKS || type in PID_LIBRARY || type == CHART) && continue
+        node.given !== nothing || (type in ("Step", "Sin") && !time.shared) || continue
+        time.kind == :discrete || !isempty(time.absent) || continue
+        # These two have a memory, so they are not exactly sampled here.
+        changes_with(source) = times[source].kind == :constant ||
+                               same_period(times[source], time) && !(graph.nodes[source].block.type in ("RateLimiter", "Relay"))
+        isempty(sources[k]) || !all(changes_with, sources[k]) || continue
+        held[node.block.settings] = true
+    end
+    return held
 end
 
 # Add the blocks of a diagram. `drivers` are the nodes at its inputs, `forced` is the sample time that a subsystem

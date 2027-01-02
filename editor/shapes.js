@@ -177,6 +177,7 @@ function form(block, { inputs, outputs }, room = 0) {
     }
     case "DFlipFlop": return labelled(["D"], true, true);
     case "Switch": return { ...box(), h: 60 };
+    case "ManualSwitch": return box();
     case "Derivative": return { ...box(), fraction: ["du", "dt"] };
     case "DiscreteIntegrator": {
       const fraction = { backward: ["Tz", "z − 1"], trapezoidal: ["T(z + 1)", "2(z − 1)"] }[value(block, "method")] ?? ["T", "z − 1"];
@@ -292,6 +293,14 @@ function enlarge(d, x, y) {
     letter === "A" ? n * ({ 0: x, 1: y, 5: x, 6: y }[k % 7] ?? 1) : n * (letter === "V" || letter !== "H" && k % 2 ? y : x)).join(" "));
 }
 
+// The lever of a manual switch, from the output to the contact of the input that is passed on. That contact is filled.
+function lever(chosen, inputSpots, [output]) {
+  const inner = ({ x, y, dx }) => ({ x: x - dx * 11, y }), pivot = inner(output), contacts = inputSpots.map(inner), end = contacts[chosen];
+  return [svg("path", { class: "line", d: [...inputSpots, output].map(p => `M${p.x} ${p.y}H${inner(p).x}`).join("") }),
+    svg("path", { class: "line lever", d: `M${pivot.x} ${pivot.y}L${end.x} ${end.y}` }),
+    ...contacts.map((p, k) => svg("circle", { class: "contact" + (k === chosen ? " chosen" : ""), cx: p.x, cy: p.y, r: 2.5 }))];
+}
+
 // The symbol alone, without position, name or port marks.
 function symbol(block, shape, inputSpots, outputSpots, flipped) {
   const { outline, w, h, texts, fraction, labels, rows = [] } = shape;
@@ -311,6 +320,7 @@ function symbol(block, shape, inputSpots, outputSpots, flipped) {
   if (shape.control) parts.push(svg("path", { class: "line", transform: `translate(${w / 2} 9)`, d: CONTROLS[block.runs] ?? "" }));
   // Folded corners show that the contents are in another file.
   if (block.type === "ModelReference") parts.push(svg("path", { class: "line", d: `M0 6L6 0M${w - 6} ${h}L${w} ${h - 6}` }));
+  if (block.type === "ManualSwitch") parts.push(...lever(value(block, "input") === "in2" ? 1 : 0, inputSpots, outputSpots));
   let drawing = DRAWINGS[block.type];
   if (drawing && shape.scale) {
     // The lines of a switch end at its ports. Other drawings keep their proportions.

@@ -323,6 +323,15 @@ end
     @test_throws "runs before" both(early)
 end
 
+@testset "Manual Switch" begin
+    for (settings, input) in ((;) => "in1", (; CurrentSetting = "1") => "in1", (; CurrentSetting = "0") => "in2")
+        model, report = import_small(block(1, "Constant"; Value = "[1 2]"), block(2, "Constant"; Value = "[3 4]"),
+            block(3, "ManualSwitch", "s"; settings...), line(1, "3#in:1"), line(2, "3#in:2"))
+        part = model.blocks[model.numbers["s"]]
+        @test part isa ManualSwitch && (part.input, part.size) == (input, (2,)) && isempty(report.notes)
+    end
+end
+
 @testset "Simulation Pace" begin
     pace = block(1, "Reference", "pace"; SourceBlock = "aerolibanimutils/Simulation Pace", SampleTime = "0.001",
         inside = "<PortCounts in=\"0\" out=\"1\"/>")

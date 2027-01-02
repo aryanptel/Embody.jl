@@ -290,7 +290,7 @@ function c_obstacle(block::Union{Constant, Gain, Sum, Product, Saturation, Mux,
         Demux, ZeroOrderHold, UnitDelay, DiscreteIntegrator,
         DiscreteTransferFunction, DiscreteStateSpace, LowPassFilter{Periodic},
         PID{Periodic}, BusCreator, BusSelector, Selector,
-        Compare, Logic, Switch, MultiportSwitch, DFlipFlop, DeadZone, Quantiser, Relay,
+        Compare, Logic, Switch, ManualSwitch, MultiportSwitch, DFlipFlop, DeadZone, Quantiser, Relay,
         Lookup1D, Lookup2D, ElementFunction, MinMax,
         DotProduct, CrossProduct, Inport, Outport, GateControl, GateOutput})
     nothing
@@ -421,6 +421,9 @@ function c_outputs(writer, block::Logic, name, y, u, z)
 end
 function c_outputs(writer, block::Switch, name, y, u, z)
     define(writer, y[1], k -> "$(u[2].name) >= $(c_number(block.threshold)) ? $(at(u[1], k)) : $(at(u[3], k))")
+end
+function c_outputs(writer, block::ManualSwitch, name, y, u, z)
+    define(writer, y[1], k -> at(u[only(c_reads(block))], k))
 end
 function c_outputs(writer, block::MultiportSwitch, name, y, u, z)
     tests = ["trunc($(u[1].name)) == $(c_number(block.first + k - 1)) ? " for k in 1:(length(u) - 2)]
@@ -793,13 +796,17 @@ function c_scope(model::Model, subsystem)
     return model, prefix
 end
 
+# The numbers of the inputs that the C code of a block reads.
+c_reads(block::AbstractBlock) = eachindex(inports(block))
+c_reads(block::ManualSwitch) = block.input == "in1" ? (1:1) : (2:2)
+
 # Blocks of a flat model that the outputs depend on, also through states.
 function c_needed(flat::Model)
     needed = findall(block -> block isa Outport, flat.blocks)
     seen = Set(needed)
     need(i) = i in seen || (push!(needed, i); push!(seen, i))
     for i in needed                                 # it grows meanwhile
-        foreach(j -> need(first(flat.sources[(i, j)])), eachindex(inports(flat.blocks[i])))
+        foreach(j -> need(first(flat.sources[(i, j)])), c_reads(flat.blocks[i]))
         haskey(flat.gates, i) && need(flat.gates[i])
     end
     return seen
@@ -933,7 +940,7 @@ end
 function place_signals!(plan::CPlan, stateNames)
     (; flat, blocks, writer, signals) = plan
     used = Set(flat.sources[(i, j)] for i in plan.needed
-    for j in eachindex(inports(flat.blocks[i])))
+    for j in c_reads(flat.blocks[i]))
     function keep(i, ending, values, size = nothing)
         text = isempty(ending) ? flat.names[i] : "$(flat.names[i])_$ending"
         state = state_signal(c_name(text, stateNames), length(values))
@@ -972,7 +979,7 @@ function c_parts(plan::CPlan, i)
     block = flat.blocks[i]
     return flat.names[i],
     [get(signals, (i, j), nothing) for j in eachindex(outports(block))],
-    [signals[flat.sources[(i, j)]] for j in eachindex(inports(block))],
+    [j in c_reads(block) ? signals[flat.sources[(i, j)]] : nothing for j in eachindex(inports(block))],
     plan.states[i]
 end
 

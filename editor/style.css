@@ -135,6 +135,9 @@ h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
 .block .body { fill: #fff; stroke: #000; stroke-width: 1; filter: drop-shadow(1.5px 1.5px 1.5px rgb(0 0 0 / .28)); }
 .block .body.bar { fill: #000; stroke: none; filter: none; }
 .block .line { fill: none; stroke: #000; stroke-width: 1.2; }
+.block .lever { stroke-width: 2; }
+.block .contact { fill: #fff; stroke: #000; stroke-width: 1.2; }
+.block .contact.chosen { fill: #000; }
 .block .label { font-size: 10px; }
 .block .screen { fill: #f1f1f1; }
 .block .number { text-anchor: end; font-variant-numeric: tabular-nums; }

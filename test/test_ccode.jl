@@ -167,6 +167,7 @@ function static_blocks()
         "dot" => DotProduct(3), "cross" => CrossProduct(),
         "min" => MinMax("min"; inputs = 3), "max" => MinMax("max"; inputs = 2, size = V),
         "max1" => MinMax("max"; inputs = 1), "switch" => Switch(0.2; size = M),
+        "manual1" => ManualSwitch(size = V), "manual2" => ManualSwitch("in2"),
         "pick" => MultiportSwitch(3; size = V), "pick0" => MultiportSwitch(2; first = 0), "pick1" => MultiportSwitch(1),
         "table" => Lookup1D([-2, 0, 0.5, 3], [1, -1, 4, 0]; size = V), "table_on" =>
             Lookup1D([-1, 0, 1], [1, 0, 5]; outside = "extrapolate"),
@@ -448,6 +449,16 @@ end
             startswith(code.name, "lucky") || @test any(!iszero, found)
         end
     end
+end
+
+@testset "the input that a manual switch does not pass on" begin
+    # Nothing is written for it, as a compiler would warn about a variable that is not used. So it can also be continuous.
+    model = Model("manual")
+    foreach(block -> add!(model, block...), ("in" => Inport(), "k" => Gain(2), "x" => Integrator(), "s" => ManualSwitch(), "out" => Outport()))
+    connect_all!(model, "in.out" => "k.in", "in.out" => "x.in", "k.out" => "s.in1", "x.out" => "s.in2", "s.out" => "out.in")
+    code = c_code(model)
+    @test occursin(r"double s\w* = k\w*;", code.source)
+    @test !occursin("Integrator", code.source)
 end
 
 @testset "files" begin

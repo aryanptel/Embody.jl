@@ -602,6 +602,14 @@ register_block!(Switch; category = "Limits and logic",
     build = (threshold, size) -> Switch(threshold; size), values = block -> (
         block.threshold, block.size))
 
+register_block!(ManualSwitch; category = "Limits and logic",
+    summary = "Passes on one of two inputs, chosen by a double-click",
+    settings = [
+        choice("input", "in1", MANUAL_INPUTS, "The input that is passed on", "Connected input"),
+        size_setting()],
+    build = (input, size) -> ManualSwitch(input; size), values = block -> (
+        block.input, block.size))
+
 register_block!(MultiportSwitch; category = "Limits and logic",
     summary = "Passes on one of several inputs, chosen by number",
     settings = [

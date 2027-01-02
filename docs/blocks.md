@@ -269,6 +269,17 @@ Inputs: `in1`, `control`, `in2`. Outputs: `out`.
 | Threshold (`threshold`) | `0.5` | The first input is used while control is at least this |
 | Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
 
+### ManualSwitch
+
+Passes on one of two inputs, chosen by a double-click.
+
+Inputs: `in1`, `in2`. Outputs: `out`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Connected input (`input`) | `in1` | The input that is passed on. One of `in1`, `in2` |
+| Signal size (`size`) | scalar | Blank for a scalar, 3 for a 3-vector, [3, 3] for a matrix |
+
 ### MultiportSwitch
 
 Passes on one of several inputs, chosen by number.

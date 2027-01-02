@@ -219,6 +219,18 @@ finally
     close(session)
 end
 
+# Turn a manual switch.
+path = joinpath(mktempdir(), "switch.yaml")
+save_model(path, Model("switch"))
+session = Embody.start_editor(path)
+try
+    run(`node $(joinpath(@__DIR__, "manual.mjs")) $(Embody.editor_url(session))`)
+    # Julia reads the position that the page saved.
+    simulate(load_model(path); stop = 1)["s.out"][end] == 2 || error("the page did not save the position of the switch")
+finally
+    close(session)
+end
+
 # The note about an algebraic loop.
 session = Embody.start_editor()
 try

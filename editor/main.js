@@ -1,7 +1,7 @@
 import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
-  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
+  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, showLibrary, snapshot, turnSwitch, undo, usedFromWorkspace, wouldLose } from "./model.js";
 import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, showValues, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
@@ -248,6 +248,7 @@ onOpenBlock(block => {
   if (block.type === "Scope") openScope(fullName(block.name));
   else if (isSubsystem(block)) goTo([...app.path, block.name]);
   else if (isReference(block) && block.file) openReference(block);
+  else if (block.type === "ManualSwitch") turnSwitch(block);
   else openDialog(block);
 });
 

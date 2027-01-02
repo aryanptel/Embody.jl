@@ -364,7 +364,10 @@ function rate_slopes(compiled, seen)
     function compare!(column, t, signedChange)
         evaluate_derivatives!(there, compiled, trial, t)
         now = current_conditions(compiled)
-        all(compiled.watchers) do (runner, range)
+        # `on` has the conditions of all blocks, in the order of the watchers.
+        last = 0
+        all(compiled.watchers.runners) do runner
+            range = (last + 1):(last += length(runner.on))
             view(now, range) == view(on, range) || !conditions_switch(runner.block, runner.z)
         end || return false
         column .= (there .- here) ./ signedChange

@@ -164,6 +164,10 @@ A block with an inherited sample time gets the one of its input signals, or of t
 signal, it depends on the solver settings and on all other sample times of the model. The report then tells the value; set it in
 Simulink if you need another. If the file does not determine the sample time, the block becomes an empty subsystem.
 
+Blocks such as `Gain` or `Product` run all the time here. If one has a sample time of its own in Simulink, the importer puts a
+`ZeroOrderHold` with that period at its output, which gives the same results. It leaves the hold out if the inputs of the block change
+only at these times anyway. A `Relay` has a memory, so a hold would not be the same: the report then names the block.
+
 To check an important model, compare its results with those of Simulink.
 
 ## Your own calculations

@@ -95,6 +95,35 @@ condition_count(::Switch) = 1
 conditions!(on, block::Switch, x, z, u, t) = (on[1] = u[2][] >= block.threshold; nothing)
 
 """
+    ManualSwitch(input = "in1"; size = ())
+
+Passes on `in1` or `in2`, whichever `input` names. In the editor, a double-click on the block changes to the other
+one. The position is saved with the model, and does not change during a run.
+
+Ports: inputs `in1` and `in2`, and output `out`, all of the given `size`.
+"""
+struct ManualSwitch{N} <: AbstractBlock
+    input::String
+    size::Dims{N}
+
+    function ManualSwitch(input::AbstractString = "in1"; size::Dims{N} = ()) where {N}
+        input in MANUAL_INPUTS ||
+            throw(ArgumentError("unknown input `$input`; use one of $(quoted_list(MANUAL_INPUTS))"))
+        return new{N}(input, size)
+    end
+end
+
+const MANUAL_INPUTS = ["in1", "in2"]
+
+inports(block::ManualSwitch) = (Port(:in1; size = block.size), Port(:in2; size = block.size))
+outports(block::ManualSwitch) = (Port(:out; size = block.size),)
+# The other input has no effect, so it cannot be part of an algebraic loop.
+feedthrough(block::ManualSwitch) = (block.input == "in1", block.input == "in2")
+function outputs!(y, block::ManualSwitch, x, z, u, t)
+    (copyto!(y[1], block.input == "in1" ? u[1] : u[2]); nothing)
+end
+
+"""
     MultiportSwitch(inputs = 3; first = 1, size = ())
 
 Passes on the input whose number is at `control`. The first one has the number `first`, 1 or 0. Digits after

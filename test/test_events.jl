@@ -21,7 +21,7 @@ jumps_at(result, t) = count(≈(t; atol = 1e-10), result.time) >= 2
 @testset "blocks" begin
     for block in (Integrator([1, 2]; lower = 0, upper = [3][1], reset = "either"),
         Integrator(; reset = :rising), Integrator([1, 2]; reset = "level", start = "input"),
-        DiscreteIntegrator(0.1; reset = "level"), MultiportSwitch(), MultiportSwitch(4; first = 0, size = (3,)), DFlipFlop(),
+        DiscreteIntegrator(0.1; reset = "level"), ManualSwitch(), ManualSwitch("in2"; size = (2, 2)), MultiportSwitch(), MultiportSwitch(4; first = 0, size = (3,)), DFlipFlop(),
         Derivative(), Derivative(0.1; size = (2,)), RateLimiter(-1, 2),
         RateLimiter(-1, 2; size = (2, 2)),
         TimeDelay(1), TimeDelay(0.5; x0 = [1, 2]), Switch(), Switch(2; size = (3,)), DeadZone(-1, 1),
@@ -37,6 +37,7 @@ jumps_at(result, t) = count(≈(t; atol = 1e-10), result.time) >= 2
     @test_throws "within the limits" Integrator(5; upper = 1)
     @test_throws "`reset` must be one of" Integrator(; reset = "sometimes")
     @test_throws "`reset` must be one of" PID(1; reset = "level")
+    @test_throws "unknown input `in3`" ManualSwitch("in3")
     @test_throws "must be 0 or 1" MultiportSwitch(3; first = 2)
     @test_throws "at least one input" MultiportSwitch(0)
     @test_throws "falling rate must be 0 or less" RateLimiter(1, 2)
@@ -168,6 +169,17 @@ end
     result = simulate(build([signal; "x" => DiscreteIntegrator(0.5; x0 = 0.25, reset = "level")], filter(!=("t.out" => "double.in"), wires)); stop = 5)
     at(t) = result["x.out"][searchsortedlast(result.time, t)]
     @test at.(0.25:0.5:5) == [0.25, 0.75, 0.25, 0.25, 0.25, 0.75, 0.25, 0.25, 0.25, 0.75]
+end
+
+@testset "manual switch" begin
+    passed(block) = simulate(build(["a" => Constant([1, 2]), "b" => Constant([3, 4]), "s" => block],
+            ["a.out" => "s.in1", "b.out" => "s.in2"]); stop = 0.1)["s.out"][end, :]
+    @test passed(ManualSwitch(size = (2,))) == [1, 2]
+    @test passed(ManualSwitch("in2"; size = (2,))) == [3, 4]
+    # A loop through the input that is not passed on is none.
+    model = build(["one" => Constant(1), "s" => ManualSwitch(), "k" => Gain(2)],
+        ["one.out" => "s.in1", "k.out" => "s.in2", "s.out" => "k.in"])
+    @test simulate(model; stop = 0.1)["k.out"][end] == 2
 end
 
 @testset "multiport switch" begin

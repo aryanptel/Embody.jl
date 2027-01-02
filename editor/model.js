@@ -446,6 +446,9 @@ export function rename(from, to) {
 export const isUsed = (setting, settings, valueOf) => !setting.used_if
   || Object.entries(setting.used_if).every(([name, wanted]) => wanted.includes(valueOf(settings.find(s => s.name === name))));
 
+// Connect the other input of a manual switch.
+export const turnSwitch = block => edit(() => { block.input = block.input === "in2" ? "in1" : "in2"; });
+
 // Changing a setting can remove ports, such as an input of a Sum. Wires to those
 // ports go too, as part of the same undo step. `values` maps settings to values,
 // with undefined for the default. Resolves to what is now wrong with the block.

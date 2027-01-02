@@ -74,7 +74,7 @@ y = 300
 
 # Change the size of blocks of several shapes. Each entry has a name, a position, a type and settings.
 blocks = [
-    ("s", 60, 60, "Step", ""), ("sine", 60, 240, "Sine", ""), (
+    ("s", 60, 60, "Step", ""), ("sine", 60, 240, "Sine", ""), ("low", 220, 540, "Constant", "value = 300"), (
         "clock", 60, 420, "Clock", ""),
     ("e", 220, 60, "Sum", "signs = \"+-\""), ("k", 340, 60, "Gain", "k = 0.123456789"),
     ("x", 560, 60, "Integrator", ""), ("m", 720, 60, "Mux", "inputs = 3"),
@@ -150,6 +150,24 @@ open(io -> println(io, "\n[simulation]\nstop = 20.0\nsolver = \"rk4\"\nstep = 0.
 session = Embody.start_editor(path)
 try
     run(`node $(joinpath(@__DIR__, "spectrum.mjs")) $(Embody.editor_url(session))`)
+finally
+    close(session)
+end
+
+# Scopes with one plot or several.
+model = Model("plots")
+foreach(k -> add!(model, "s$k", Sine(frequency = k)), 1:12)
+add!(model, "few", Scope(4))
+add!(model, "many", Scope(12))
+for k in 1:12
+    k <= 4 && connect!(model, "s$k.out" => "few.in$k")
+    connect!(model, "s$k.out" => "many.in$k")
+end
+path = joinpath(mktempdir(), "plots.toml")
+save_model(path, model)
+session = Embody.start_editor(path)
+try
+    run(`node $(joinpath(@__DIR__, "plots.mjs")) $(Embody.editor_url(session)) $path`)
 finally
     close(session)
 end

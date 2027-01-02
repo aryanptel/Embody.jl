@@ -193,7 +193,6 @@ end
     @test expression() == "-u[1]; -u[2]"
     why(name; settings...) = only(last(import_small(call(name; settings...))).notes).message
     @test occursin("no `other.m`", why("other")) && occursin("`OutputDimensions`", why("u(1)"; OutputDimensions = "2"))
-    @test occursin("runs all the time", why("u(1)"; SampleTime = "0.1"))
     # The editor sends only the model.
     result = Embody.convert_simulink(Embody.read_simulink("model.slx", read(small_model(call("other")))), "model.slx", Dict{String, Any}(), nothing)
     @test occursin("did not find the folder", only(result.report.notes).message)
@@ -407,6 +406,14 @@ end
     @test saved["layout"]["Set_point"]["x"] < saved["layout"]["b_1st_gain"]["x"]
     @test simulate(path; stop = 1, parameters = (Kp = 1,))["b_1st_gain_2.out"][end] == 2
 
+    # Low constants in a column stay low, and do not overlap.
+    low(k, top) = block(k, "Constant", "c$k"; Position = "[125, $top, 175, $(top + 16)]")
+    model, _ = import_small(low(1, 42), low(2, 62), low(3, 87), block(4, "Constant", "c4"; Position = "[125, 120, 155, 150]"))
+    save_model(path, model)
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test [places["c$k"]["height"] for k in 1:3] == [20, 20, 20] && !haskey(places["c4"], "height")
+    @test [places["c$k"]["y"] for k in 1:3] == [70, 100, 130]
+
     # All missing variables are named at once, with a block that uses each.
     err = try import_small(block(1, "Constant", "a"; Value = "A1"), block(2, "Constant", "b"; Value = "B1")) catch e e end
     @test err isa ArgumentError && occursin("`A1`, used by block `a`", err.msg) && occursin("`B1`", err.msg)
@@ -440,7 +447,7 @@ end
         @test only(refused).kind == :missing && occursin(why, only(refused).message)
     end
     # What only differs a little is converted, with a remark.
-    remarks = last(import_small(block(1, "Constant"), block(2, "Gain"; SampleTime = "0.1", OutDataTypeStr = "int16"),
+    remarks = last(import_small(block(1, "Clock"), block(2, "Gain"; SampleTime = "[0.1 0.05]", OutDataTypeStr = "int16"),
         line(1, "2#in:1"))).notes
     @test length(remarks) == 2 && all(note -> note.kind == :different, remarks)
     # Formulas keep their variables, unless a name has another meaning here.
@@ -477,6 +484,31 @@ end
     # An open input gets 0, as in Simulink.
     model, report = import_small(block(1, "Gain"))
     @test model.names == ["Gain", "Gain_zero"] && occursin("not connected", only(report.notes).message)
+
+    # One constant serves all open inputs. It stands beside them, and not on top of another block.
+    function zeros_of(others...; mirror = "off")
+        sum = block(1, "Sum"; Inputs = "++++", Position = "[400, 100, 430, 160]", BlockMirror = mirror, inside = "<PortCounts in=\"4\" out=\"1\"/>")
+        model, report = import_small(sum, block(2, "Constant", "one"; Position = "[40, 100, 70, 130]"), line(2, "1#in:1"), others...)
+        path = tempname() * ".toml"
+        save_model(path, model)
+        @test count(startswith("Sum_zero"), model.names) == 1 && length(report.notes) == 3
+        @test simulate(model; stop = 1)["Sum.out"][end] == 1
+        file = Embody.TOML.parsefile(path)
+        @test [wire["to"] for wire in file["connections"] if wire["from"] == "Sum_zero.out"] == ["Sum.in2", "Sum.in3", "Sum.in4"]
+        return file["layout"]
+    end
+    places = zeros_of()
+    at, target = places["Sum_zero"], places["Sum"]
+    @test at["height"] == 20 && at["y"] + 10 == target["y"] + 50 && at["x"] == target["x"] - 80      # the middle one of the three
+    at, target = (places = zeros_of(; mirror = "on"); (places["Sum_zero"], places["Sum"]))
+    @test at["flipped"] && at["x"] == target["x"] + 80
+    path = tempname() * ".toml"
+    save_model(path, first(import_small(block(1, "Outport", "long_name"; Position = "[200, 100, 230, 114]"))))
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test places["long_name_zero"]["y"] == places["long_name"]["y"]             # so that the wire is straight
+    places = zeros_of(block(3, "Constant", "in the way"; Position = "[330, 115, 360, 145]"))
+    at, other = places["Sum_zero"], places["in_the_way"]
+    @test at["x"] + 40 <= other["x"] || at["y"] + 20 <= other["y"] || at["y"] >= other["y"] + 40
 end
 
 # The sample times that the importer works out, by the name of each block.
@@ -530,7 +562,8 @@ end
     # A variable that only matters for this is asked for as well, but not without need.
     base = (sine(1), delay(2), line(1, "2#in:1"), line(1, "3#in:1"))
     @test_throws "`T`" import_small(base..., block(3, "Gain"; SampleTime = "T"))
-    @test import_small(sine(1), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1")) isa Tuple
+    @test_throws "`T`" import_small(sine(1), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1"))
+    @test import_small(block(1, "Constant"), block(3, "Gain"; SampleTime = "T"), line(1, "3#in:1")) isa Tuple
     # A block that may have a sample time is named.
     unknown = block(3, "S-Function", "code"; inside = "<PortCounts in=\"1\" out=\"1\"/>")
     notes = last(import_small(base..., unknown)).notes
@@ -547,9 +580,9 @@ end
         @test any(note -> note.block == "delay" && note.kind == :missing && occursin(why, note.message), notes)
     end
 
-    # A source gets the sample time of its users, but runs all the time here.
+    # A source gets the sample time of its users.
     model, report = import_small(sine(1; time = "-1"), hold(2, "hold", "0.2"), line(1, "2#in:1"))
-    @test only(report.notes).block == "sine" && occursin("every `0.2` seconds", only(report.notes).message)
+    @test isempty(report.notes) && period(model, "sine_hold") == 0.2
     # Library blocks pass on sample times too.
     compare = block(3, "Reference", "compare"; SourceBlock = "simulink/Logic and Bit Operations/Compare\nTo Constant")
     model, _ = import_small(sine(1), hold(2, "hold", "0.2"), compare, delay(4), line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
@@ -584,6 +617,51 @@ end
         _, report = import_small(outside..., block(3, "SubSystem", "difference"; inside = special))
         @test occursin(type, only(report.notes).message)
     end
+end
+
+@testset "blocks with a sample time give the same results as Simulink" begin
+    model, report = import_simulink(joinpath(FOLDER, "sampled.slx"), nothing; T = 0.05)
+    @test isempty(report.notes)
+    # Only where the inputs may change in between: not at `second`, which gets its input from `gain`.
+    holds = filter(endswith("_hold"), model.names)
+    @test sort(holds) == ["gain_hold", "limit_hold", "loop_hold", "product_hold", "sine_hold", "sine_of_user_hold", "step_hold",
+        "two_rates_hold", "vector_hold"]
+    @test "square_hold" in model.blocks[model.numbers["part"]].model.names
+    for options in ((reltol = 1e-8, abstol = 1e-9, maxstep = 0.01), (method = "rk4", step = 0.005))
+        found = differences(model, simulate(model; stop = 5, options...), read_reference("sampled.csv")...)
+        @test length(found) == 18
+        for (signal, difference) in found
+            difference < 2e-3 || @info "different from Simulink" signal difference
+            @test difference < 2e-3
+        end
+    end
+end
+
+@testset "holds for blocks with a sample time" begin
+    clock = block(1, "Clock")
+    gain(id, name; settings...) = block(id, "Gain", name; settings...)
+    # One hold serves all users, and keeps the variable and the name of the signal.
+    named = "<Line><P Name=\"Name\">speed</P><P Name=\"Src\">2#out:1</P><P Name=\"Dst\">3#in:1</P></Line>"
+    model, report = import_small(clock, gain(2, "a"; SampleTime = "2*T", Position = "[100, 100, 130, 130]", BlockMirror = "on"),
+        gain(3, "b"), gain(4, "c"), line(1, "2#in:1"), named, line(2, "4#in:1"); T = 0.1)
+    @test isempty(report.notes) && model.names == ["Clock", "a", "b", "c", "a_hold"]
+    drawing = model.drawing.document
+    @test drawing["blocks"][5]["period"] == Dict("expr" => "2 * T") && drawing["variables"]["T"] == 0.1
+    @test drawing["layout"]["a_hold"]["flipped"] && drawing["layout"]["a_hold"]["x"] < drawing["layout"]["a"]["x"]
+    @test simulate(model; stop = 0.5)["speed"][end] == 0.4
+    # An output that nothing uses needs none.
+    @test first(import_small(clock, gain(2, "a"; SampleTime = "0.1"), line(1, "2#in:1"))).names == ["Clock", "a"]
+
+    # A hold at the output would not be the same for a block with a memory, and none has an offset. The report says so.
+    relay(time) = block(2, "Relay", "x"; OnSwitchValue = "1", OffSwitchValue = "0.5", SampleTime = time)
+    for (part, text) in ((relay("0.1"), "every `0.1`"), (gain(2, "x"; SampleTime = "[0.1 0.05]"), "every `[0.1 0.05]`"))
+        model, report = import_small(clock, part, gain(3, "b"), line(1, "2#in:1"), line(2, "3#in:1"))
+        @test length(model.names) == 3 && occursin(text, only(report.notes).message) && only(report.notes).block == "x"
+    end
+    # So what follows such a relay needs one.
+    model, _ = import_small(clock, relay("0.1"), gain(3, "b"; SampleTime = "0.1"), gain(4, "c"),
+        line(1, "2#in:1"), line(2, "3#in:1"), line(3, "4#in:1"))
+    @test "b_hold" in model.names
 end
 
 # The hexadecimal digits of a file, as the page of the editor sends them.

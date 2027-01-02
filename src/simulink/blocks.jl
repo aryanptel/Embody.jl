@@ -647,25 +647,34 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
 const TIMED_BLOCKS = ("ZeroOrderHold", "UnitDelay", "DiscreteIntegrator", "DiscreteTransferFcn",
     "DiscreteStateSpace", "Constant", "Scope", "ToWorkspace", "DiscretePulseGenerator", "Inport", "Outport")
 
+"""
+Whether a block needs a `ZeroOrderHold` at its outputs, because it is sampled in Simulink but runs all the time here.
+That gives the same only if the block has no memory. Returns the sample time for it, or nothing.
+"""
+function held_period(c, built)
+    haskey(c.importer.held, c.block.settings) || return nothing
+    time = c.importer.times[c.block.settings]
+    foreach(name -> get!(c.importer.absent, name, c.path), time.absent)
+    time.kind == :discrete || return nothing
+    return has_memory(built) ? nothing : written(c, time.text)
+end
+has_memory(block) = block isa Subsystem || !(sample_time(block) isa Continuous) ||
+                    !isempty(initial_continuous(block)) || !isempty(initial_discrete(block))
+
 # What is different in every block with these settings.
-function general_remarks!(c, entry)
+function general_remarks!(c, is_fixed, is_held)
     settings = c.block.settings
-    # A formula without any name gives the same all the time.
-    is_fixed = entry["type"] == "Formula" && !occursin(r"[a-z]", entry["expression"])
-    if c.block.type == "MATLAB Function" && !is_fixed && get(settings, "SystemSampleTime", "-1") != "-1"
-        push!(c.remarks, "it runs all the time, not every `$(settings["SystemSampleTime"])` seconds; add a ZeroOrderHold if that matters")
-    end
-    if haskey(settings, "SampleTime") && !is_fixed && !(c.block.type in TIMED_BLOCKS || c.block.type in PID_LIBRARY || entry["type"] == "Constant")
-        time = settings["SampleTime"]
-        time in ("-1", "0", "inf", "[0 0]", "[0, 0]") || push!(c.remarks,
-            "it runs all the time, not every `$time` seconds; add a ZeroOrderHold if that matters")
-    end
+    is_timed = is_fixed || is_held || c.block.type in TIMED_BLOCKS || c.block.type in PID_LIBRARY
     time = get(c.importer.times, settings, nothing)
-    if time !== nothing && time.kind == :discrete && !time.shared && get(settings, "SampleTime", "-1") == "-1"
-        c.block.type in ("Step", "Sin") && push!(c.remarks,
-            "it runs all the time, but every `$(time.text)` seconds in Simulink; add a ZeroOrderHold if that matters")
-        c.block.type == "RateLimiter" && push!(c.remarks,
-            "it changes all the time, but every `$(time.text)` seconds in Simulink; add a ZeroOrderHold if that matters")
+    if time !== nothing && !is_timed
+        # Held inputs are enough for a block without a sample time of its own, but not if it has a memory or an offset.
+        own = c.block.type == "MATLAB Function" ? "SystemSampleTime" : "SampleTime"
+        text = time.kind == :discrete ? time.text : get(settings, own, "-1")
+        if haskey(c.importer.held, settings) || time.kind in (:offset, :unknown) && !(text in ("-1", "0"))
+            push!(c.remarks, "it runs all the time, not every `$text` seconds; add a ZeroOrderHold if that matters")
+        elseif c.block.type == "RateLimiter" && time.kind == :discrete && !time.shared
+            push!(c.remarks, "it changes all the time, but every `$text` seconds in Simulink; add a ZeroOrderHold if that matters")
+        end
     end
     startswith(c.block.type, "simulink/Logic") && return       # these give 0 or 1, whatever the type
     for name in ("OutDataTypeStr", "OutputDataTypeScalingMode")

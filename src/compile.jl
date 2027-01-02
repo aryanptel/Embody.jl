@@ -89,6 +89,7 @@ function run_outputs!(runner::BlockRunner{GateControl}, mode::Symbol)
         gate.on, gate.first = positive, false
     end
     gate.active = outer && gate.on
+    gate.active == wasActive || (gate.switched = true)
     if gate.active && !wasActive
         timeOff_s = runner.clock[] - gate.stopped_s
         timeOff_s > 0 && foreach(member -> resume_block!(member, timeOff_s), gate.members)
@@ -179,6 +180,13 @@ struct SignalSlot
     size::Dims
 end
 
+# What the signals in storage were computed from, so that the same evaluation is not made twice.
+mutable struct LastEvaluation
+    const x::Vector{Float64}
+    time_s::Float64
+    isValid::Bool           # nothing else that signals depend on has changed since
+end
+
 # A model prepared for simulation: docs/design/001-engine.md, section 3.
 struct CompiledModel
     runners::Vector{BlockRunner}      # in execution order
@@ -187,6 +195,7 @@ struct CompiledModel
     x::Vector{Float64}                # continuous states of all blocks
     dx::Vector{Float64}
     clock::Base.RefValue{Float64}
+    evaluated::LastEvaluation
     slots::Dict{String, SignalSlot}    # "block.port" => storage
     switchTimes_s::Vector{Float64}   # sorted
     base_s::Rational{Int}             # seconds per tick
@@ -202,6 +211,7 @@ struct CompiledModel
     owner::Vector{Int}                # the runner that computes each signal
     kept::Vector{Float64}             # all signals as last recorded
     controls::Vector{BlockRunner}     # those of the gates, outer ones first
+    triggered::Vector{BlockRunner}    # those of sampled blocks that run at each trigger
     usualMode::Symbol                # see `BlockRunner`
 end
 
@@ -213,6 +223,7 @@ function compile(model::Model; form = identity)
         model = copy(model)
         map!(form, model.blocks, model.blocks)
     end
+    model = mark_loops(model)
     periods = unique(sample_time(block).period
     for block in model.blocks if sample_time(block) isa Periodic)
     base_s, multiples = common_ticks(periods)
@@ -307,11 +318,13 @@ function compile(model::Model; form = identity)
 
     times = Float64[t for block in model.blocks for t in switch_times(block)]
     return CompiledModel(
-        runners, solvers, signals, x, dx, clock, slots, sort!(unique!(times)), base_s, multiples,
+        runners, solvers, signals, x, dx, clock, LastEvaluation(copy(x), NaN, false), slots,
+        sort!(unique!(times)), base_s, multiples,
         on, copy(on), watchers, turning, turners,
         minimum(largest_step, model.blocks; init = Inf),
         minimum(usual_step, model.blocks; init = Inf),
         model.names[order], owner, kept, filter(runner -> runner.block isa GateControl, runners),
+        filter(runner -> runner.every < 0, runners),
         form === identity ? :step : :follow)
 end
 
@@ -327,11 +340,17 @@ function set_held_states!(compiled::CompiledModel, x)
     return compiled.x
 end
 
-# With `hold`, states that a limit held after the last event are still there.
-function evaluate_outputs!(compiled::CompiledModel, x, t, mode = compiled.usualMode; hold = false)
+# With `hold`, states that a limit held after the last event are still there. With `reuse`, nothing is computed
+# if the last evaluation was the same. Only a run asks for that, where every change calls `forget_evaluation!`.
+function evaluate_outputs!(compiled::CompiledModel, x, t, mode = compiled.usualMode; hold = false, reuse = false)
     hold ? set_held_states!(compiled, x) : copyto!(compiled.x, x)
-    compiled.clock[] = t
-    (; runners, loops) = compiled
+    (; runners, loops, evaluated) = compiled
+    reuse && mode === :step && evaluated.isValid && evaluated.time_s == t && isequal(evaluated.x, compiled.x) &&
+        return nothing
+    evaluated.isValid = false
+    copyto!(evaluated.x, compiled.x)    # blocks that start now may change `compiled.x`
+    evaluated.time_s = compiled.clock[] = t
+    foreach(runner -> runner.block.gate.switched = false, compiled.controls)
     next = 1
     for loop in loops
         foreach(k -> run_outputs!(runners[k], mode), next:(first(loop.places) - 1))
@@ -341,12 +360,17 @@ function evaluate_outputs!(compiled::CompiledModel, x, t, mode = compiled.usualM
     for k in next:length(runners)
         run_outputs!(runners[k], mode)
     end
+    # Deciding about the gates is the same as a usual evaluation, unless one switched.
+    evaluated.isValid = mode !== :follow && !any(runner -> runner.block.gate.switched, compiled.controls)
     return nothing
 end
 
+# Call this after a change of anything but the time and `x` that signals depend on.
+forget_evaluation!(compiled::CompiledModel) = (compiled.evaluated.isValid = false; nothing)
+
 # With `trying`, `x` is only a guess inside a step, made before any event is handled.
-function evaluate_derivatives!(dx, compiled::CompiledModel, x, t; trying = false, hold = false)
-    evaluate_outputs!(compiled, x, t; hold)
+function evaluate_derivatives!(dx, compiled::CompiledModel, x, t; trying = false, hold = false, reuse = false)
+    evaluate_outputs!(compiled, x, t; hold, reuse)
     if trying
         for (runner, range) in compiled.watchers
             run_trial!(runner, view(compiled.wasOn, range))
@@ -373,7 +397,7 @@ end
 # ran just for this moment, so its blocks now get their next state, and it stops.
 function finish_moment!(compiled::CompiledModel)
     any(runner -> is_triggered(runner.block.gate), compiled.controls) || return
-    foreach(runner -> runner.every < 0 && run_update!(runner), compiled.runners)
+    foreach(run_update!, compiled.triggered)
     for runner in compiled.controls
         gate = runner.block.gate
         runner.gate.active && ((gate.before, gate.first) = (runner.u[1][] > 0, false))
@@ -384,10 +408,12 @@ function finish_moment!(compiled::CompiledModel)
         wasActive, gate.active = gate.active, runner.gate.active && gate.on
         wasActive && !gate.active && (gate.stopped_s = compiled.clock[])
     end
+    forget_evaluation!(compiled)
 end
 
 # Change the elements of a signal from the next evaluation on. Returns the changes.
 function change_signal!(compiled::CompiledModel, slot::SignalSlot, values; replace)
+    forget_evaluation!(compiled)
     return map(slot.range, values) do i, value
         change = SignalChange(i, value, replace, 0.0)
         push!(compiled.runners[compiled.owner[i]].changes, change)
@@ -404,7 +430,7 @@ end
 
 # Evaluate the model and all conditions. Returns whether any has changed.
 function conditions_changed!(compiled::CompiledModel, x, t, mode = compiled.usualMode; hold = false)
-    evaluate_outputs!(compiled, x, t, mode; hold)
+    evaluate_outputs!(compiled, x, t, mode; hold, reuse = true)
     return current_conditions(compiled, mode) != compiled.wasOn
 end
 
@@ -430,12 +456,14 @@ function run_events!(compiled::CompiledModel)
         compiled.on[i] == compiled.wasOn[i] || run_event!(runner, k)
     end
     changed = compiled.on != compiled.wasOn
+    changed && forget_evaluation!(compiled)
     copyto!(compiled.wasOn, compiled.on)
     return changed
 end
 
 # Choose which sampled blocks run at this tick, or none of them for `nothing`.
 function set_due!(compiled::CompiledModel, tick)
+    forget_evaluation!(compiled)
     for runner in compiled.runners
         runner.every > 0 && (runner.due[] = tick !== nothing && tick % runner.every == 0)
     end
@@ -444,5 +472,6 @@ end
 # Give all due blocks their next state. They read only signals and their own state,
 # neither of which changes here, so the order of blocks does not matter.
 function update_states!(compiled::CompiledModel)
+    forget_evaluation!(compiled)
     foreach(runner -> runner.every > 0 && run_update!(runner), compiled.runners)
 end

@@ -1,0 +1,1 @@
+- Models with a triggered subsystem run faster, about 15% in a model with 300 blocks

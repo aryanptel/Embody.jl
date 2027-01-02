@@ -46,9 +46,10 @@ mutable struct SimulinkImporter
     times::IdDict{Any, Any}             # settings of a block => its `BlockTime`
     unsure::Vector{String}              # blocks that may have a sample time that the file does not show
     booleans::IdDict{Any, Symbol}       # settings of a `Switch` => whether its middle input is Boolean
+    held::IdDict{Any, Bool}             # settings of the blocks whose outputs may need a `ZeroOrderHold`
 end
 function SimulinkImporter(file, variables, workspace)
-    SimulinkImporter(file, variables, workspace, Dict(), Dict(), IdDict(), [], IdDict())
+    SimulinkImporter(file, variables, workspace, Dict(), Dict(), IdDict(), [], IdDict(), IdDict())
 end
 
 function look_up(im::SimulinkImporter, name)
@@ -179,6 +180,10 @@ struct ConvertedBlock
     outputs::Vector{Pair{String, Dims}}
     converted::Int
     notes::Vector{ImportNote}
+    period::Any                         # for a `ZeroOrderHold` at each output, or nothing
+end
+function ConvertedBlock(entry, inputs, controls, outputs, converted, notes)
+    ConvertedBlock(entry, inputs, controls, outputs, converted, notes, nothing)
 end
 
 # Ends of signals. They have no output in Embody that anything could need.
@@ -343,12 +348,32 @@ function join_level(blocks, names, results, sizes, sources, signal_names, path, 
             wire!(from, to, source)
         end
     end
+    foreach((name, result) -> add_holds!(entries, connections, layout, taken, name, result), names, results)
     of_type(type) = [names[k] for k in eachindex(blocks) if blocks[k].type == type]
     output_sizes = Dims[only(sizes[k]) for k in eachindex(blocks) if blocks[k].type == "Outport"]
     return ConvertedLevel(
         Dict{String, Any}("blocks" => entries, "connections" => connections, "layout" => layout),
         of_type("Inport"), of_type("Outport"), output_sizes,
         sum(result -> result.converted, results; init = 0), notes)
+end
+
+# Put a `ZeroOrderHold` between each output of a block and everything that uses it, if the block is sampled in Simulink.
+function add_holds!(entries, connections, layout, taken, name, result)
+    result.period === nothing && return
+    at = layout[name]
+    for (k, (port, size)) in enumerate(result.outputs)
+        from = "$name.$port"
+        users = filter(wire -> wire["from"] == from, connections)
+        isempty(users) && continue
+        hold = unused_name("$(name)_hold", taken)
+        push!(taken, hold)
+        push!(entries, merge(entry("ZeroOrderHold"; result.period, size = size_setting(size)), Dict("name" => hold)))
+        foreach(wire -> wire["from"] = "$hold.out", users)
+        push!(connections, Dict{String, Any}("from" => from, "to" => "$hold.in"))
+        flipped = get(at, "flipped", false)
+        layout[hold] = Dict{String, Any}("x" => at["x"] + (flipped ? -60 : 60), "y" => at["y"] + 50 * (k - 1))
+        flipped && (layout[hold]["flipped"] = true)
+    end
 end
 
 # Simulink draws smaller blocks than the editor, so they get more room.
@@ -452,9 +477,12 @@ function convert_block(im, block, sizes, controls, path, own_path)
         triggered = block.type in TRIGGERED_LIBRARY || has_trigger(block)
         triggered || isempty(controls) || throw(ArgumentError("it has an input `$(first(first(controls)))`"))
         entry = SIMULINK_BLOCKS[block.type](c)
-        general_remarks!(c, entry)
         # Building it finds wrong values, and tells the ports.
         built = build_entry(im, entry)
+        # A formula without any name gives the same all the time.
+        is_fixed = entry["type"] == "Constant" || entry["type"] == "Formula" && !occursin(r"[a-z]", entry["expression"])
+        period = is_fixed ? nothing : held_period(c, built)
+        general_remarks!(c, is_fixed, period !== nothing)
         ports(list) = [string(port.name) => port.size for port in list]
         inputs = ports(inports(built))
         own_controls = triggered ? [pop!(inputs)] : []       # the last one is the trigger
@@ -463,7 +491,7 @@ function convert_block(im, block, sizes, controls, path, own_path)
         block.type in ("Inport", "From") || fits(sizes, last.(inputs)) || throw(ArgumentError(
             "its inputs are $(join(describe_size.(sizes), ", ")), which its counterpart `$(entry["type"])` does not take"))
         return ConvertedBlock(entry, inputs, own_controls, ports(outports(built)), 1,
-            [ImportNote(path, block.type, :different, remark, own_path) for remark in c.remarks])
+            [ImportNote(path, block.type, :different, remark, own_path) for remark in c.remarks], period)
     catch err
         err isa Union{ArgumentError, DomainError, InexactError, DimensionMismatch} || rethrow()
         return empty_subsystem(c, controls, message_of(err))

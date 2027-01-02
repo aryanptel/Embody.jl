@@ -38,6 +38,8 @@ given by functions, and a block defines only the ones it needs.
 | `turns_matter(b, z)` | Does any of them matter at the moment? | `true` |
 | `conditions_switch(b, z)` | Could a condition change what the block does within a step? | `true` |
 | `events_change_memory(b)` | May `event!` change `z`? | `false` |
+| `tells_turns(b)` | Does `may_turn` say anything for this block? | `false` |
+| `may_turn(b, before, after, passed_s)` | May those values turn close to this part of a step? | `true` |
 | `start!(x, z, b, u, t)` | Set states from the first inputs | does nothing |
 | `accept!(z, b, x, u, t)` | Remember a completed step (continuous blocks) | does nothing |
 | `largest_step(b)` | The longest step allowed | no limit |
@@ -122,6 +124,12 @@ be judged once the model is finished: unconnected inputs and algebraic loops tha
 To evaluate the model at a time `t`, the engine calls `outputs!` on each block in
 sorted order, then `derivatives!` on each block with continuous states.
 
+**No evaluation twice.** A run often needs the signals again at the same time and states: the last stage of a
+solver step is also where conditions are checked and signals are recorded. `evaluate_outputs!` then
+keeps what is in storage, if the caller allows that with `reuse`. So any code that changes something else that
+signals depend on, such as the state of a sampled block, must call `forget_evaluation!`. Trimming and linearising
+change storage directly, so they never reuse.
+
 **Algebraic loops** (`src/loops.jl`). The outputs that were taken as known are guessed. One pass through
 the loop computes them again, and Newton's method changes the guess until both agree.
 
@@ -182,7 +190,8 @@ nothing changes.
 - What `Backlash` and `RateLimiter` do depends on where their input turns, which no condition shows. They
   declare values to watch, and the solver also ends a step where one of these has its highest or lowest point.
   It looks at nine times in each step, so a turn and back between two of them can be missed. Fixed steps do not
-  look for turns.
+  look for turns. A `RateLimiter` is asked first, for three parts of the step: if its input changes at less than half of
+  both rates in all of them, the solver does not look further.
 - The integral of a continuous `PID` with clamping would switch on and off without end while the error pushes the output
   against a limit and the proportional part pulls it back. So the block holds the output at the limit, which is the
   average of that, and watches where the output would turn back with a free integral. There it leaves the limit.

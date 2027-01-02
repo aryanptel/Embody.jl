@@ -255,8 +255,8 @@ good for debugging, but memory grows with model size and run length. For large m
 
 ## 5. Model files
 
-Models are saved as TOML with a `format_version`, by `save_model` and the editor. Files named `.yaml` or `.yml` hold the same
-document as YAML, with one line for each block, connection and position.
+Models are saved with a `format_version`, by `save_model` and the editor. Files named `.yaml` or `.yml` are YAML, with one line
+for each block, connection and position. All others are TOML, and hold the same document. The editor saves new models as YAML.
 
 - **Comments in YAML files are kept.** Packages for YAML drop them, so `src/yaml` has its own reader and writer. The reader takes
   the part of YAML 1.2 that models need, and gives an error with the line number for the rest. Before a file is replaced, it is

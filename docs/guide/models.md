@@ -17,7 +17,7 @@ connect!(model, "x.out" => "scope.in")
 
 result = simulate(model; stop = 5)
 result["scope.in"][end]                 # 4.0
-save_model("ramp.toml", model)
+save_model("ramp.yaml", model)
 ```
 
 Code is a good choice for models with a regular structure, for tests, and for studies that build many variants. For most other models, a
@@ -41,8 +41,9 @@ A block of [your own type](#your-own-type-of-block) must be registered with `reg
 
 ### Files
 
-`save_model` and the editor write a readable text file, which works well with version control. It is in the TOML format, or in
-[YAML](#yaml-files-with-comments) if its name ends in `.yaml`. A file can be loaded as a model, or simulated directly with other values for its variables:
+`save_model` and the editor write a readable text file, which works well with version control. The name decides the format:
+[YAML](#yaml-files-with-comments) if it ends in `.yaml`, otherwise TOML. The editor suggests YAML for a new model. A file can be loaded
+as a model, or simulated directly with other values for its variables:
 
 ```julia
 examples = joinpath(pkgdir(Embody), "examples")     # the models that come with the package
@@ -89,7 +90,7 @@ blocks:
 ```julia
 model, report = import_simulink("winch.slx"; RATIO = 6.2, RADIUS = 0.16)
 report                                  # shows what was not converted
-save_model("winch.toml", model)
+save_model("winch.yaml", model)
 open_editor(model)
 ```
 

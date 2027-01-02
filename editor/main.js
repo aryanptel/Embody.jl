@@ -297,10 +297,10 @@ function group() {
 // ---- Files ----
 
 const pickers = "showOpenFilePicker" in window;     // Edge and Chrome
-const toml = { description: "Embody model", accept: { "application/toml": [".toml"] } };
-const yaml = { description: "Embody model as YAML", accept: { "application/yaml": [".yaml", ".yml"] } };
-const readable = { types: [{ description: "Embody and Simulink® models", accept: { ...toml.accept, ...yaml.accept, "application/octet-stream": [".slx"] } }] };
-const isYaml = name => /\.ya?ml$/i.test(name ?? "");
+const toml = { description: "Embody model as TOML", accept: { "application/toml": [".toml"] } };
+const yaml = { description: "Embody model", accept: { "application/yaml": [".yaml", ".yml"] } };
+const readable = { types: [{ description: "Embody and Simulink® models", accept: { ...yaml.accept, ...toml.accept, "application/octet-stream": [".slx"] } }] };
+const isYaml = name => /\.ya?ml$/i.test(name);
 const mayDiscard = () => !wouldLose() || confirm("Discard the unsaved changes to this model?");
 
 function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false, modelPath = null) {
@@ -396,7 +396,7 @@ function tellSaved({ lost }) {
 
 // The text for a file, with the comments of `earlier` texts in YAML.
 const format = (name, earlier) => call("format", { document: app.root, name, earlier: earlier.filter(Boolean) });
-const openedYaml = () => isYaml(file?.path ?? file?.name) ? file.text : null;
+const nameOfFile = () => file?.path ?? file?.name ?? "";
 
 // The file may have been changed by hand, so its comments are read again.
 async function writeTo(handle, more = null) {
@@ -410,10 +410,11 @@ async function writeTo(handle, more = null) {
 
 async function saveAs() {
   await finishTyping();
-  const earlier = openedYaml(), isNowYaml = isYaml(file?.path ?? file?.name);
-  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + (isNowYaml ? ".yaml" : ".toml");
+  // A new model becomes a YAML file, and an opened file keeps its format, unless the user chooses another one.
+  const earlier = isYaml(nameOfFile()) ? file.text : null, isToml = /\.toml$/i.test(nameOfFile());
+  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + (isToml ? ".toml" : ".yaml");
   if (pickers) {
-    const handle = await window.showSaveFilePicker({ suggestedName, types: isNowYaml ? [yaml, toml] : [toml, yaml] });
+    const handle = await window.showSaveFilePicker({ suggestedName, types: isToml ? [toml, yaml] : [yaml, toml] });
     const state = snapshot();
     const isSame = file?.handle && await file.handle.isSameEntry(handle);
     const saved = await writeTo(handle, isSame ? null : earlier);

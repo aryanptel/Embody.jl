@@ -220,7 +220,7 @@ finally
 end
 
 # Turn a manual switch.
-path = joinpath(mktempdir(), "switch.yaml")
+path = joinpath(mktempdir(), "switch.toml")
 save_model(path, Model("switch"))
 session = Embody.start_editor(path)
 try

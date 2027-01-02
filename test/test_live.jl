@@ -6,7 +6,7 @@ end
 module LiveTests
 
 using Embody, Test
-using Embody: LiveRun, set_keys!, recent_result, start_editor, trim_document,
+using Embody: LiveRun, set_keys!, recent_result, run_with_switches, turn_switches!, start_editor, trim_document,
               read_document
 import HTTP, JSON
 
@@ -37,6 +37,44 @@ import HTTP, JSON
     @atomic live.stopping = true
     @test timedwait(() -> istaskdone(run), 10) == :ok
     @test 0.5 < fetch(run).time[end] < 10
+end
+
+@testset "turning a manual switch during a run" begin
+    function build()
+        model = Model("t")
+        foreach(block -> add!(model, block...), ("one" => Constant(1), "two" => Constant(2), "s" => ManualSwitch(), "x" => Integrator(),
+            "count" => DiscreteIntegrator(0.1)))
+        foreach(wire -> connect!(model, wire), ("one.out" => "s.in1", "two.out" => "s.in2", "s.out" => "x.in", "s.out" => "count.in"))
+        return model
+    end
+    # Inside a subsystem too. The clock is a block whose signal tells when to turn the switch.
+    outer = Model("outer")
+    inner = Model("inner")
+    foreach(block -> add!(inner, block...), ("in" => Inport(), "s" => ManualSwitch(), "k" => Gain(3), "out" => Outport()))
+    foreach(wire -> connect!(inner, wire), ("in.out" => "s.in1", "in.out" => "k.in", "k.out" => "s.in2", "s.out" => "out.in"))
+    foreach(block -> add!(outer, block...), ("one" => Constant(1), "sub" => Subsystem(inner), "x" => Integrator()))
+    foreach(wire -> connect!(outer, wire), ("one.out" => "sub.in", "sub.out" => "x.in"))
+
+    for (model, name, slope) in ((build(), "s", 2), (outer, "sub/s", 3)), options in ((;), (; step = 0.01, method = "rk4"))
+        live = LiveRun(1.0)
+        run = @async run_with_switches(model, live; stop = 1.5, options...)
+        @test timedwait(() -> (r = recent_result(live, 30); r !== nothing && r.time[end] > 0.3), 30; pollint = 0.02) == :ok
+        turn_switches!(live, Dict("nobody" => "in2", "x" => "in2", name => "in2"))
+        @test timedwait(() -> !Embody.switches_wait(live), 10; pollint = 0.01) == :ok
+        # What was there before is still shown.
+        sleep(0.1)
+        shown = recent_result(live, 30)
+        @test shown.time[1] == 0 && issorted(shown.time)
+        result = fetch(run)
+        signal = result["$name.out"]
+        k = findfirst(==(slope), signal)
+        turned = result.time[k]
+        @test 0.3 < turned < 1 && result.time[end] == 1.5 && issorted(result.time)
+        # The signal jumps, and everything else goes on.
+        @test result.time[k - 1] == turned && signal[1:(k - 1)] == ones(k - 1) && all(==(slope), signal[k:end])
+        @test result["x.out"][end] ≈ turned + slope * (1.5 - turned) atol = 1e-6
+        Embody.turn_switch!(model, name, "in1")             # for the next round
+    end
 end
 
 @testset "keyboard" begin

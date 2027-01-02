@@ -27,7 +27,7 @@ fills the screen when it opens. Press F11 to hide the taskbar and the title bar 
 | Arrange a diagram | Press **Auto arrange** below the diagram. It places the blocks and wires of the diagram shown so that few wires cross. Blocks with several ports on one side get the height at which most of their wires run straight, also if you changed their height before. One undo takes everything back. The insides of subsystems stay as they are |
 | Name a signal | Double-click its wire and type, or click the wire and use the panel. An empty name takes it away |
 | Change settings | Click a block, type in the panel on the right and press Enter. Or double-click the block |
-| Turn a `ManualSwitch` | Double-click it. Its lever shows which input is passed on. The position is saved with the model and counts from the next run. Its settings are in the panel on the right |
+| Turn a `ManualSwitch` | Double-click it. Its lever shows which input is passed on. The position is saved with the model. A run that is going on follows at once. The settings of the block are in the panel on the right |
 | Change the width of the panel on the right | Drag its left edge. A double-click there brings back the usual width |
 | Hide a side panel | Press the button at that end of the bar above the diagram, and again to bring it back |
 | See signals | Connect them to a `Scope`, run, and double-click the scope. Or press **Plot signals** to choose any signal |

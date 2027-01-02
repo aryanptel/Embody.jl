@@ -784,10 +784,8 @@ function run_document(session::EditorSession, doc, place = Place(); go_on = fals
         from = earlier !== nothing ? earlier :
                get(settings, "from", nothing) == "trim" ?
                trim_document(model, doc, session.workspace) : nothing
-        # The model may call functions defined after the editor started. Yielding lets the server hear
-        # a request to stop while the run continues.
-        new = Base.invokelatest(
-            simulate, model; stop, from, live, after_step = yield, options...)
+        # The model may call functions defined after the editor started.
+        new = Base.invokelatest(run_with_switches, model, live; stop, from, options...)
         earlier === nothing ? new : join_runs(earlier, new)
     catch err
         # What was shown while it ran is not a result.
@@ -841,8 +839,8 @@ end
 
 const LIVE_WINDOW_s = 30    # how much of the model shown while it runs
 
-# What the page sends and asks for while a run goes on: the keys held down, whether to pause, and,
-# with `plots`, the latest signals, which it then reads like those of any other run.
+# What the page sends and asks for while a run goes on: the keys held down, whether to pause, manual switches to
+# turn, and, with `plots`, the latest signals, which it then reads like those of any other run.
 function watch_run(session::EditorSession, body)
     live = session.live
     live === nothing && return (; running = false)
@@ -850,6 +848,8 @@ function watch_run(session::EditorSession, body)
     keys isa AbstractVector && all(k -> k isa AbstractString, keys) && set_keys!(live, keys)
     paused = get(body, "paused", nothing)
     paused isa Bool && (@atomic live.paused = paused)
+    switches = get(body, "switches", nothing)
+    switches isa AbstractDict && all(in(MANUAL_INPUTS), values(switches)) && turn_switches!(live, switches)
     answer = (;
         running = true, paused = (@atomic live.paused), behind = live.behind_s,
         session.liveModel.keys)

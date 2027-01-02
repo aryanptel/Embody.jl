@@ -98,7 +98,7 @@ conditions!(on, block::Switch, x, z, u, t) = (on[1] = u[2][] >= block.threshold;
     ManualSwitch(input = "in1"; size = ())
 
 Passes on `in1` or `in2`, whichever `input` names. In the editor, a double-click on the block changes to the other
-one. The position is saved with the model, and does not change during a run.
+one, also during a run there. The position is saved with the model.
 
 Ports: inputs `in1` and `in2`, and output `out`, all of the given `size`.
 """
@@ -122,6 +122,9 @@ feedthrough(block::ManualSwitch) = (block.input == "in1", block.input == "in2")
 function outputs!(y, block::ManualSwitch, x, z, u, t)
     (copyto!(y[1], block.input == "in1" ? u[1] : u[2]); nothing)
 end
+# It changes only between two runs, when the second goes on from the first. The signals then jump.
+condition_count(::ManualSwitch) = 1
+conditions!(on, block::ManualSwitch, x, z, u, t) = (on[1] = block.input == "in1"; nothing)
 
 """
     MultiportSwitch(inputs = 3; first = 1, size = ())

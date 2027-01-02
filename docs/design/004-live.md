@@ -23,6 +23,10 @@ reports it, since rushing afterwards would surprise a pilot. Steps are at most 0
 times a second and gets the run so far as if it were a finished one, so scopes need no second way to draw.
 The answer also has the last values for the `Display` blocks. The page changes only their numbers, without drawing the diagram again.
 
+A `ManualSwitch` can be turned during a run. The run then ends after the step it is at, and another one goes on from its state with
+the switch in its new position, as **Continue** does. The results are joined. So the order of the blocks and the algebraic loops are
+found again, which both depend on the position. Links are closed and opened again meanwhile.
+
 ## Links
 
 A block with a link is a sampled block with four extra functions, `open_link`, `receive!`, `send!` and `close_link`:

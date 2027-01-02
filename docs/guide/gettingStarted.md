@@ -20,7 +20,7 @@ the system so that the difference becomes small.
 
    ```julia
    using Embody
-   open_editor("first_loop.toml")
+   open_editor("first_loop.yaml")
    ```
 
 2. Drag these blocks from the library on the left onto the canvas, in this order from left to right:

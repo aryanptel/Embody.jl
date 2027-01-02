@@ -1,7 +1,7 @@
 import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
-  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
+  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, origin, paste, redo, replaceDocument, setRunProblems, settled, shortName, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
 import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, showValues, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
@@ -16,7 +16,7 @@ import { anyOpen, followResults, keepScopes, openPlots, openScope, setResults, s
 import { thumbnail } from "./shapes.js";
 
 // Where Save writes: a file Julia opened, one chosen in this window, or nowhere yet.
-let file = null;           // { path } or { handle, name }
+let file = null;           // { path, text } or { handle, name, text }. The text is the last one read or saved
 let running = false;
 let paused = false, canContinue = false;
 let liveKeys = new Set();     // the keys that the running model listens to
@@ -49,7 +49,7 @@ app.onChange = () => {
   if (document.activeElement !== byId("step")) byId("step").value = step;
   byId("solver").value = solver;
   byId("step-size").hidden = !fixed;
-  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${solver === "stiff" ? "Rodas5P" : "Tsit5"}`)
+  byId("solver-name").textContent = (fixed ? `Fixed step of ${step} s, ${byId("solver").selectedOptions[0]?.text.slice(7) ?? solver}` : `Variable step, ${VARIABLE_SOLVERS[solver]}`)
     + (from === "trim" ? ", from the trimmed point" : "");
   const name = file?.path?.split(/[\\/]/).at(-1) ?? file?.name ?? (app.linked ? "In the Julia workspace, not saved to a file" : "Not saved to a file");
   byId("file-name").textContent = (isDirty() ? "● " : "") + name;
@@ -73,7 +73,8 @@ app.onChange = () => {
 };
 
 // Show another diagram of the model.
-const isFixed = solver => solver !== "variable" && solver !== "stiff";
+const VARIABLE_SOLVERS = { variable: "Tsit5", ode45: "ode45 (Dormand–Prince)", ode23: "ode23 (Bogacki–Shampine)", stiff: "Rodas5P" };
+const isFixed = solver => !(solver in VARIABLE_SOLVERS);
 
 function goTo(path) {
   enter(path);
@@ -110,7 +111,6 @@ function drawProblems() {
 const closedCategories = new Set();      // the ones folded away in the library
 
 const findTypes = wanted => [...app.library.values()].filter(t => isOffered(t) && `${t.name} ${t.summary} ${t.category} ${t.package ?? ""}`.toLowerCase().includes(wanted));
-const origin = type => type.package ? ` From the package ${type.package}.` : "";
 const breakable = name => name.replace(/(?<=[a-z])(?=[A-Z])/g, "\u200b");
 
 function drawLibrary() {
@@ -125,7 +125,7 @@ function drawLibrary() {
       class: "library-item", draggable: "true", title: `${t.summary}. Drag it in, or click to add it.${origin(t)}`,
       ondragstart: event => event.dataTransfer.setData("text/plain", t.name),
       onclick: () => addInMiddle(t.name),
-    }, thumbnail(t), breakable(t.name)))),
+    }, thumbnail(t), breakable(shortName(t.name))))),
   )), types.length === 0 ? html("p", {}, "No blocks match.") : "");
 }
 
@@ -260,12 +260,13 @@ function blockFinder(x, y) {
   const search = html("input", { type: "search", placeholder: "Add a block", "aria-label": "Add a block", spellcheck: "false", autocomplete: "off", oninput: () => list() });
   const add = type => { closeMenu(); addAt(type.name, x, y); byId("canvas").focus({ preventScroll: true }); };
   // The names that begin with what is typed come first, then other names, then descriptions.
-  const rank = (type, wanted) => { const at = type.name.toLowerCase().indexOf(wanted); return at === 0 ? 0 : at > 0 ? 1 : 2; };
+  const rank = (type, wanted) => { const at = shortName(type.name).toLowerCase().indexOf(wanted); return at === 0 ? 0 : at > 0 ? 1 : 2; };
+  const isTwice = type => [...app.library.values()].some(other => other !== type && shortName(other.name) === shortName(type.name));
   const matches = () => {
     const wanted = search.value.trim().toLowerCase();
     return wanted ? findTypes(wanted).sort((a, b) => rank(a, wanted) - rank(b, wanted)).slice(0, MOST) : [];
   };
-  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: `${type.summary}.${origin(type)}`, onclick: () => add(type) }, thumbnail(type), type.name)),
+  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: `${type.summary}.${origin(type)}`, onclick: () => add(type) }, thumbnail(type), shortName(type.name), isTwice(type) && html("small", {}, type.package ?? ""))),
     search.value.trim() && matches().length === 0 ? html("div", { class: "menu-title" }, "No blocks match.") : "");
   return html("form", { onsubmit: event => { event.preventDefault(); if (matches().length) add(matches()[0]); } }, search, found);
 }
@@ -296,8 +297,10 @@ function group() {
 // ---- Files ----
 
 const pickers = "showOpenFilePicker" in window;     // Edge and Chrome
-const fileTypes = { types: [{ description: "Embody model", accept: { "application/toml": [".toml"] } }] };
-const readable = { types: [{ description: "Embody and Simulink® models", accept: { "application/toml": [".toml"], "application/octet-stream": [".slx"] } }] };
+const toml = { description: "Embody model as TOML", accept: { "application/toml": [".toml"] } };
+const yaml = { description: "Embody model", accept: { "application/yaml": [".yaml", ".yml"] } };
+const readable = { types: [{ description: "Embody and Simulink® models", accept: { ...yaml.accept, ...toml.accept, "application/octet-stream": [".slx"] } }] };
+const isYaml = name => /\.ya?ml$/i.test(name);
 const mayDiscard = () => !wouldLose() || confirm("Discard the unsaved changes to this model?");
 
 function show(doc, newFile, place = newFile?.path ? "file" : "unknown", linked = false, modelPath = null) {
@@ -340,8 +343,8 @@ function goToBlock(name) {
 }
 
 async function openText(text, newFile) {
-  const { document: doc } = await call("parse", { text }), path = await findFile(newFile.name, text);
-  show(doc, newFile, path ? "file" : "unknown", false, path);
+  const { document: doc } = await call("parse", { text, name: newFile.name }), path = await findFile(newFile.name, text);
+  show(doc, { ...newFile, text }, path ? "file" : "unknown", false, path);
 }
 
 // The browser does not tell this page the folder of a file, so Julia looks for it.
@@ -369,42 +372,59 @@ async function finishTyping() {
 async function save() {
   await finishTyping();
   const state = snapshot();
+  let saved;
   if (file?.path) {
     try {
-      await call("save", { document: app.root });
+      saved = await call("save", { document: app.root });
     } catch (error) {
       if (error.status !== 409) throw error;
       if (!confirm("Another program has changed this file. Replace it with the model shown here?")) return;
-      await call("save", { document: app.root, overwrite: true });
+      saved = await call("save", { document: app.root, overwrite: true });
     }
-  } else if (file?.handle) await writeTo(file.handle);
+  } else if (file?.handle) saved = await writeTo(file.handle);
   else return saveAs();
+  file.text = saved.text;
   markSaved(state);
-  toast("Saved.", 1.5);
+  tellSaved(saved);
 }
 
-async function writeTo(handle) {
-  const { text } = await call("format", { document: app.root });
+// A comment in a YAML file goes with the part of the model that it belongs to.
+function tellSaved({ lost }) {
+  if (lost.length) toast(`Saved. These comments were left out, as what they belong to is no longer in the model: ${lost.join(" ")}`, 12);
+  else toast("Saved.", 1.5);
+}
+
+// The text for a file, with the comments of `earlier` texts in YAML.
+const format = (name, earlier) => call("format", { document: app.root, name, earlier: earlier.filter(Boolean) });
+const nameOfFile = () => file?.path ?? file?.name ?? "";
+
+// The file may have been changed by hand, so its comments are read again.
+async function writeTo(handle, more = null) {
+  const replaced = isYaml(handle.name) ? await (await handle.getFile()).text() : null;
+  const answer = await format(handle.name, [more, replaced]);
   const stream = await handle.createWritable();
-  await stream.write(text);
+  await stream.write(answer.text);
   await stream.close();
-  return text;
+  return answer;
 }
 
 async function saveAs() {
   await finishTyping();
-  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + ".toml";
+  // A new model becomes a YAML file, and an opened file keeps its format, unless the user chooses another one.
+  const earlier = isYaml(nameOfFile()) ? file.text : null, isToml = /\.toml$/i.test(nameOfFile());
+  const suggestedName = (app.root.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model") + (isToml ? ".toml" : ".yaml");
   if (pickers) {
-    const handle = await window.showSaveFilePicker({ suggestedName, ...fileTypes });
+    const handle = await window.showSaveFilePicker({ suggestedName, types: isToml ? [toml, yaml] : [yaml, toml] });
     const state = snapshot();
-    const text = await writeTo(handle);
-    file = { handle, name: handle.name };
-    app.modelPath = await findFile(handle.name, text);
+    const isSame = file?.handle && await file.handle.isSameEntry(handle);
+    const saved = await writeTo(handle, isSame ? null : earlier);
+    file = { handle, name: handle.name, text: saved.text };
+    app.modelPath = await findFile(handle.name, saved.text);
     app.place = app.modelPath ? "file" : "unknown";
     markSaved(state);
-    toast("Saved.", 1.5);
+    tellSaved(saved);
   } else {
-    const { text } = await call("format", { document: app.root });
+    const { text } = await format(suggestedName, [earlier]);
     const link = html("a", { download: suggestedName, href: URL.createObjectURL(new Blob([text])) });
     link.click();
     URL.revokeObjectURL(link.href);
@@ -586,7 +606,7 @@ try {
     showLibrary(start.library);
     const linked = start.in_workspace;
     if (linked) app.drawing = start.drawing;
-    show(start.document ?? emptyDocument(), start.path ? { path: start.path } : null, undefined, linked);
+    show(start.document ?? emptyDocument(), start.path ? { path: start.path, text: start.text } : null, undefined, linked);
     if (start.unsaved) markSaved("");
     if (linked) watchWorkspace();
   }

@@ -2,7 +2,7 @@
 // engineering. A type not mentioned here is shown as a box with its name, so new
 // blocks work without any change to this file.
 import { svg } from "./dom.js";
-import { app, controlPort, fullName, place, portsOf, settingValue, typeOf } from "./model.js";
+import { app, controlPort, fullName, place, portsOf, settingValue, shortName, typeOf } from "./model.js";
 import { formatValue } from "./values.js";
 
 export const GRID = 10;
@@ -137,7 +137,7 @@ function form(block, { inputs, outputs }, room = 0) {
   };
   switch (block.type) {
     case "Subsystem": return { ...labelled([], true, true), control };
-    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.toml$/, ""), 20)], true, true), control };
+    case "ModelReference": return { ...labelled([shorten((block.file || "no file").split("/").at(-1).replace(/\.(toml|ya?ml)$/, ""), 20)], true, true), control };
     case "Inport": case "Outport": return { outline: "pill", w: 40, h: 20, texts: [String(portNumber(block))] };
     case "Goto": case "From": {
       const tag = shorten(value(block, "tag"), 20);
@@ -199,7 +199,7 @@ function form(block, { inputs, outputs }, room = 0) {
     }
     case "StateSpace": return { ...box(), w: 80, rows: ["ẋ = Ax + Bu", "y = Cx + Du"] };
     case "Constant": return { ...box([shorten(value(block, "value"), 20)]), lowest: LOW };
-    default: return box(block.type in DRAWINGS ? [] : [shorten(block.type, 20)]);
+    default: return box(block.type in DRAWINGS ? [] : [shorten(shortName(block.type), 20)]);
   }
 }
 

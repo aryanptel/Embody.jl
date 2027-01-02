@@ -14,11 +14,12 @@ using PrecompileTools: @compile_workload
         JSON.json(check_document(get_document(body), nothing, Place(EXAMPLE_FILES)))
         session = EditorSession("")
         JSON.json(run_document(session, get_document(body), Place(EXAMPLE_FILES)))
-        for solver in ("rk4", "stiff")
+        for solver in ("rk4", "stiff", "ode45", "ode23")
             doc["simulation"]["solver"] = solver
             JSON.json(run_document(session, get_document(body), Place(EXAMPLE_FILES)))
         end
         parse_document(format_document(doc))
+        parse_document(first(text_for_file("m.yaml", doc, [first(text_for_file("m.yaml", doc, String[]))])), "m.yaml")
     end
     # A small loop, trimmed and linearised.
     let entry(name, type; more...) = Dict{String, Any}(

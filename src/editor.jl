@@ -124,7 +124,7 @@ function start_editor(path; workspace = nothing)
             throw(ArgumentError("there is no folder $(repr(dirname(path)))"))
         if isfile(path)
             text = read(path, String)
-            parse_document(text)  # fail now rather than in the window
+            parse_document(text, path)  # fail now rather than in the window
         end
     end
     return start_server(EditorSession(new_token(), path, text, workspace))
@@ -226,11 +226,11 @@ end
 function respond_api(session::EditorSession, action, body)
     if action == "start"
         text = session.savedText
-        saved = text === nothing ? nothing : parse_document(text)
+        saved = text === nothing ? nothing : parse_document(text, session.path)
         drawing = session.model === nothing ? nothing : current_drawing(session)
         doc = drawing === nothing ? saved : drawing.document
         return reply_json((;
-            library = Base.invokelatest(library_description), document = to_json(doc), path = session.path,
+            library = Base.invokelatest(library_description), document = to_json(doc), path = session.path, text,
             in_workspace = drawing !== nothing,
             drawing = drawing === nothing ? 0 : drawing.number,
             unsaved = saved !== nothing && format_document(saved) != format_document(doc),
@@ -274,11 +274,13 @@ function respond_api(session::EditorSession, action, body)
         return reply_json((; ok = true))
     elseif action == "parse"
         return reply_json((;
-            document = to_json(parse_document(get_text(body, "text", "")))))
+            document = to_json(parse_document(get_text(body, "text", ""), get_text(body, "name", "")))))
     elseif action == "format"
-        return reply_json((; text = format_document(get_document(body))))
+        text, lost = text_for_file(get_text(body, "name", ""), get_document(body),
+            String[text for text in get(body, "earlier", [])])
+        return reply_json((; text, lost))
     elseif action == "save"
-        return save_document(session, format_document(get_document(body)),
+        return save_document(session, get_document(body),
             get(body, "overwrite", false) ===
             true)
     elseif action == "import"
@@ -354,17 +356,19 @@ function update_model!(session::EditorSession, doc, number, place)
     end
 end
 
-function save_document(session::EditorSession, text, overwrite)
+function save_document(session::EditorSession, doc, overwrite)
     path, model = session.path, session.model
     path === nothing && throw(ArgumentError("this model has no file yet"))
     current = isfile(path) ? read(path, String) : nothing
     if !overwrite && current != session.savedText
         return reply_json((; error = "the file was changed by another program"); status = 409)
     end
+    last_text = something(current, session.savedText, "")
+    text, lost = text_for_file(path, doc, isempty(last_text) ? String[] : [last_text])
     replace_file(path, text)
     session.savedText = text
     model === nothing || lock(() -> remember_file!(model, path, text), session.lock)
-    return reply_json((; path))
+    return reply_json((; path, text, lost))
 end
 
 # A Simulink® model as a document for the page, or the variables that need a value first. The page sends the

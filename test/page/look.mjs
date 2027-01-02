@@ -105,6 +105,14 @@ await check("a test of C code asks for a subsystem", async () => {
   assert.equal(await page.locator("dialog[open]").count(), 0);
 });
 
+await check("each solver can be chosen", async () => {
+  for (const [solver, name] of [["ode45", "Dormand"], ["ode23", "Bogacki"], ["stiff", "Rodas5P"], ["rk4", "RK4"], ["variable", "Tsit5"]]) {
+    await page.selectOption("#solver", solver);
+    await page.locator("#solver-name").filter({ hasText: name }).waitFor();
+    assert.equal(await page.locator("#step-size").isVisible(), solver === "rk4", solver);      // only fixed steps have a length
+  }
+});
+
 await check("nothing is cut off in a small window", async () => {
   await page.selectOption("#solver", "rk4");       // shows the step too
   for (const width of [1024, 1130, 1280, 1450, 1650, 1920]) {

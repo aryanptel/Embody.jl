@@ -163,25 +163,24 @@ function jacobian(evaluate, variables, conditions)
 end
 
 # The discrete states of all sampled blocks, one after the other.
-sampled_runners(compiled) = [runner for runner in compiled.runners if runner.every > 0]
 function sampled_states(compiled)
-    reduce(vcat, (runner.z for runner in sampled_runners(compiled)); init = Float64[])
+    reduce(vcat, (runner.z for runner in compiled.sampled); init = Float64[])
 end
 function set_sampled_states!(compiled, z)
     from = 1
-    for runner in sampled_runners(compiled)
+    for runner in compiled.sampled
         copyto!(runner.z, 1, z, from, length(runner.z))
         from += length(runner.z)
     end
 end
 # What they would be after a sample. The states themselves do not change.
 function next_sampled_states(compiled)
-    for runner in sampled_runners(compiled)
+    for runner in compiled.sampled
         runner.gate.active ?
         update!(runner.znext, runner.block, runner.x, runner.z, runner.u, runner.clock[]) :
         copyto!(runner.znext, runner.z)
     end
-    return reduce(vcat, (runner.znext for runner in sampled_runners(compiled)); init = Float64[])
+    return reduce(vcat, (runner.znext for runner in compiled.sampled); init = Float64[])
 end
 
 element_names(name, count) = count == 1 ? [name] : ["$name[$k]" for k in 1:count]
@@ -327,7 +326,7 @@ function idle_numbers(compiled, count)
         isempty(runner.x) || (idle[parentindices(runner.x)[1][idle_states(runner.block)]] .= true)
     end
     from = length(compiled.x)
-    for runner in sampled_runners(compiled)
+    for runner in compiled.sampled
         idle[from .+ idle_states(runner.block)] .= true
         from += length(runner.z)
     end

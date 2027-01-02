@@ -18,7 +18,7 @@ A solver steps through time and works out how the states change. The default sol
 stay within an error tolerance. Where the model changes slowly it takes long steps, and where a signal switches it stops exactly at
 the switch. Keep this solver unless you have a reason to change it.
 
-There are two common reasons:
+There are three common reasons:
 
 **The run is slow.** A model that mixes very fast and very slow parts, such as a quick actuator on a slow aircraft, is called stiff. The
 default solver then needs very short steps all the time. Choose **Variable: stiff** in the toolbar, or in code:
@@ -29,6 +29,19 @@ simulate(model; stop = 5, method = "stiff")
 
 On such a model it can be 100 times faster, and on others it is slower. Try both if you are unsure. It is comparable to the Simulink®
 solvers `ode15s` and `ode23t`.
+
+**The model is stopped very often,** by short sample times or many switches, or you want the solver that a Simulink® model used.
+Choose **Variable: ode45** or **Variable: ode23**, or in code:
+
+```julia
+simulate(model; stop = 5, method = "ode45")
+simulate(model; stop = 5, method = "ode23", reltol = 1e-3, abstol = 1e-6)
+```
+
+These are the methods of the Simulink® solvers with the same names. Their steps are still not exactly the same, because each program
+chooses their length in its own way. Use `"ode23"` only with loose tolerances, as it needs many short steps for tight ones. In a model
+of a winch that is sampled every 0.5 ms, `"ode45"` took about 30 % less time than the default solver, and `"ode23"` about 20 % less with the
+tolerances above. In most other models, the default solver is as fast and more accurate.
 
 **You need steps of equal length,** for example to compare with other software. Choose a fixed solver and a step in the toolbar, or in
 code:

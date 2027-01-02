@@ -1,6 +1,6 @@
 // The settings of one block, in a dialog opened by double-clicking it.
 import { byId, control, html } from "./dom.js";
-import { changeSettings, findBlock, isUsed, typeOf, usableTags } from "./model.js";
+import { changeSettings, findBlock, isUsed, origin, shortName, typeOf, usableTags } from "./model.js";
 import { canBeLong, formatValue, parseValue, placeholder } from "./values.js";
 
 const dialog = byId("dialog");
@@ -54,7 +54,7 @@ export function openDialog(block) {
   const button = (label, action, attributes = {}) => html("button", { type: "button", onclick: action, ...attributes }, label);
   const form = html("form", {},
     html("header", {}, `Block parameters: ${name}`, button("×", () => dialog.close(), { class: "close", "aria-label": "Close" })),
-    html("fieldset", {}, html("legend", {}, type.name), type.summary + "."),
+    html("fieldset", {}, html("legend", {}, shortName(type.name)), type.summary + "." + origin(type)),
     html("fieldset", {}, html("legend", {}, "Parameters"), tags,
       rows.length === 0 ? "This block has no parameters." : rows.map(row => row.node), message),
     html("footer", {}, html("button", { class: "primary" }, "OK"), button("Cancel", () => dialog.close()), button("Apply", apply)));

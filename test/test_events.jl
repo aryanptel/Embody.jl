@@ -296,11 +296,53 @@ end
     @test result["x.out"][end] ≈ 1.25 atol = 1e-9
     @test jumps_at(result, 0.75) && Set(result["d.out"]) == Set([0.0, 1.0])
 
+    # Also with the longest steps that the delay allows.
+    for solver in ((;), (; method = "stiff"))
+        result = simulate(model; stop = 50, maxstep = 10, solver...)
+        @test result["x.out"][end] ≈ 49.25 atol = 1e-9
+        @test jumps_at(result, 0.75) && maximum(diff(result.time)) > 0.4
+    end
+
     model = build(["s" => Sine(frequency = 3), "d" => TimeDelay(0.5)], ["s.out" => "d.in"])
     result = simulate(model; stop = 5, maxstep = 0.02)
     late = result.time .> 0.5 + 1e-9
     @test result["d.out"][late] ≈ sin.(3 .* (result.time[late] .- 0.5)) atol = 1e-5
     @test all(==(0), result["d.out"][result.time .< 0.5])
+end
+
+@testset "time delays in a loop" begin
+    # A sampled controller and three delays. Each jump would come back after every sum of the delays.
+    controlled = build(["r" => SignalGenerator("square"; frequency = 3.3), "e" => Sum("+-"), "limit" => Saturation(-0.3, 0.3),
+            "h" => ZeroOrderHold(0.001), "b" => Sum("+---"), "g" => Gain(0.07), "x" => Integrator(),
+            "d1" => TimeDelay(0.0011), "d2" => TimeDelay(0.0023), "d3" => TimeDelay(0.05)],
+        ["r.out" => "e.in1", "x.out" => "e.in2", "e.out" => "limit.in", "limit.out" => "h.in", "h.out" => "b.in1",
+            "d1.out" => "b.in2", "d2.out" => "b.in3", "d3.out" => "b.in4", "b.out" => "g.in", "b.out" => "x.in",
+            "g.out" => "d1.in", "g.out" => "d2.in", "g.out" => "d3.in"])
+    result = simulate(controlled; stop = 0.4)
+    @test length(result.time) < 1200        # two at each of the 400 samples, and a few more
+    # Short fixed steps, which are a part of all delays and of the sample time, give the same.
+    reference = simulate(controlled; stop = 0.4, method = "rk4", step = 0.00002)
+    at(run, t) = run["x.out"][searchsortedlast(run.time, t + 1e-9)]
+    @test all(t -> isapprox(at(result, t), at(reference, t); atol = 1e-5), 0:0.001:0.4)
+
+    # A jump that goes round a loop: x' = 1(t - 0.3) - x(t - 1).
+    model = build(["s" => Step(time = 0.3), "e" => Sum("+-"), "d" => TimeDelay(1), "x" => Integrator()],
+        ["s.out" => "e.in1", "d.out" => "e.in2", "e.out" => "x.in", "x.out" => "d.in"])
+    result = simulate(model; stop = 3)
+    exact(t) = max(t, 0) - max(t - 1, 0)^2 / 2 + max(t - 2, 0)^3 / 6
+    @test result["x.out"] ≈ exact.(result.time .- 0.3) atol = 1e-4
+
+    # Only delays in a loop are treated so, also when a subsystem closes it.
+    marked(model) = [block.inLoop for block in Embody.mark_loops(first(Embody.flatten(model))).blocks if block isa TimeDelay]
+    @test marked(controlled) == [true, true, true]
+    inner = build(["in" => Inport(), "d" => TimeDelay(1), "out" => Outport()], ["in.out" => "d.in", "d.out" => "out.in"])
+    chain = build(["s" => Step(), "p" => Subsystem(inner), "x" => Integrator(), "after" => TimeDelay(2)],
+        ["s.out" => "p.in", "p.out" => "x.in", "x.out" => "after.in"])
+    @test marked(chain) == [false, false]
+    loop = build(["p" => Subsystem(inner), "x" => Integrator(1), "after" => TimeDelay(2)],
+        ["x.out" => "p.in", "p.out" => "x.in", "x.out" => "after.in"])
+    @test marked(loop) == [true, false]
+    @test !loop.blocks[3].inLoop && !inner.blocks[2].inLoop         # the model itself stays as it is
 end
 
 @testset "rate limiter" begin
@@ -327,6 +369,71 @@ end
     result = simulate(model; stop = 10)
     expected = [limited[round(Int, t / step) + 1] for t in result.time]
     @test result["r.out"] ≈ expected atol=1e-3 norm=x->maximum(abs, x)
+end
+
+# A signal given by a function of time, which counts how often it is evaluated.
+struct CountedSignal <: AbstractBlock
+    f::Function
+    count::Base.RefValue{Int}
+end
+Embody.outports(::CountedSignal) = (Port(:out),)
+Embody.outputs!(y, block::CountedSignal, x, z, u, t) = (block.count[] += 1; y[1][] = block.f(t); nothing)
+
+@testset "a rate limiter begins to limit at the right time" begin
+    function limited(f, falling, rising; options...)
+        count = Ref(0)
+        model = build(["s" => CountedSignal(f, count), "r" => RateLimiter(falling, rising)], ["s.out" => "r.in"])
+        result = simulate(model; options...)
+        return result, count[]
+    end
+    # What a limiter gives, from very short steps.
+    function expected(f, falling, rising, stop)
+        value, step, found = f(0.0), 1e-5, [f(0.0)]
+        for k in 1:round(Int, stop / step)
+            value = clamp(f(k * step), value + falling * step, value + rising * step)
+            push!(found, value)
+        end
+        return t -> found[round(Int, t / step) + 1]
+    end
+    same(result, exact; atol) = maximum(abs, result["r.out"] .- exact.(result.time)) < atol
+
+    # A parabola is faster than 1 per second from t = 1 on. The steps before that are far from the limit, or close to it.
+    for maxstep in (0.01, 0.1, 0.7), sign in (1, -1)
+        result, _ = limited(t -> sign * t^2 / 2, -1, 1; stop = 2, maxstep)
+        @test minimum(abs, result.time .- 1) < 2e-4
+        @test result["r.out"][end] ≈ sign * 1.5 atol = 1e-6
+    end
+    # Only one rate has a limit, or both have different ones.
+    for (falling, rising) in ((-Inf, 1), (-1, Inf), (-3, 0.5), (0, 2), (-Inf, Inf))
+        result, _ = limited(t -> 2sin(1.5t), falling, rising; stop = 5, maxstep = 0.05)
+        @test same(result, expected(t -> 2sin(1.5t), falling, rising, 5); atol = 2e-4)
+    end
+    # Only for a moment within a step, where the sine is steepest: cos(t) > 0.99 for 0.14 s on each side.
+    result, _ = limited(t -> sin(t - 1), -0.99, 0.99; stop = 1.8, maxstep = 0.6)
+    @test same(result, expected(t -> sin(t - 1), -0.99, 0.99, 1.8); atol = 1e-4)
+    @test any(t -> abs(t - (1 - acos(0.99))) < 1e-3, result.time)
+    # A cycle of the input that is as long as a step is not taken for a constant.
+    for maxstep in (0.5, 1.0)
+        result, _ = limited(t -> sin(4pi * t), -1, 1; stop = 2, maxstep)
+        @test maximum(abs, result["r.out"]) > 0.1 && length(result.time) > 2 / maxstep + 4
+    end
+
+    # Far from the limit, it takes few evaluations. Near to it, the solver looks closely.
+    slow(rate) = limited(sin, -rate, rate; stop = 1, maxstep = 0.01)
+    (far, few), (near, many) = slow(10), slow(1.5)
+    @test length(far.time) == length(near.time) && far["r.out"] ≈ near["r.out"] ≈ sin.(far.time)
+    @test few < 0.7 * many
+    # Each element of a vector counts, and so does each of several blocks.
+    model = build(["a" => Sine(amplitude = 0.01), "b" => Sine(frequency = 2), "v" => Mux(2), "r" => RateLimiter(-1, 1; size = (2,)),
+            "r2" => RateLimiter(-1.9, 1.9), "slow" => RateLimiter(-50, 50)],
+        ["a.out" => "v.in1", "b.out" => "v.in2", "v.out" => "r.in", "b.out" => "r2.in", "a.out" => "slow.in"])
+    result = simulate(model; stop = 3, maxstep = 0.05)
+    for (values, rate) in ((result["r.out"][:, 2], 1), (result["r2.out"], 1.9))
+        exact = expected(t -> sin(2t), -rate, rate, 3)
+        @test maximum(abs, values .- exact.(result.time)) < 2e-4
+    end
+    @test maximum(abs, result["r.out"][:, 1] .- result["a.out"]) < 1e-9
+    @test maximum(abs, result["slow.out"] .- result["a.out"]) < 1e-9
 end
 
 @testset "derivative and filters" begin

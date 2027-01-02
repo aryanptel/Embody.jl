@@ -29,7 +29,7 @@ end
 
 function read_project_file(path)
     try
-        return TOML.parsefile(path)
+        return Base.parsed_toml(path)          # Julia reads a file again only when it has changed
     catch err
         err isa TOML.ParserError || rethrow()
         throw(ArgumentError("the file $(repr(path)) of the Julia project cannot be read"))

@@ -48,14 +48,17 @@ end
                 TransferFunction([1], [0.1, 1])],
         ["s.out" => "sat.in", "sat.out" => "x.in", "p.out" => "x.reset",
             "x.out" => "d.in", "d.out" => "h.in", "h.out" => "f.in"])
-    stiff, usual = (simulate(model; stop = 4, method, reltol = 1e-8, abstol = 1e-10)
-    for method in ("stiff", "variable"))
+    stiff, usual, ode45, ode23 = (simulate(model; stop = 4, method, reltol = 1e-8, abstol = 1e-10)
+    for method in ("stiff", "variable", "ode45", "ode23"))
     for t in (0.7, 1.3, 2.0, 4.0), signal in ("x.out", "h.out", "f.out")
 
         at(result) = result[signal][findlast(<=(t), result.time)]
         t in stiff.time && t in usual.time && @test at(stiff) ≈ at(usual) atol = 1e-6
     end
-    @test stiff["f.out"][end] ≈ usual["f.out"][end] atol = 1e-6
+    for other in (stiff, ode45, ode23)
+        @test other["f.out"][end] ≈ usual["f.out"][end] atol = 1e-6
+        @test minimum(t -> abs(t - asin(0.7) / 2), other.time) < 1e-6       # the limit is reached
+    end
     @test asin(0.7) / 2 ≈ stiff.time[argmin(abs.(stiff.time .- asin(0.7) / 2))] atol = 1e-6
 
     # Endless switching finishes here too.
@@ -68,6 +71,30 @@ end
     # Nothing to integrate.
     result = simulate(build(["t" => Clock(), "g" => Gain(2)], ["t.out" => "g.in"]); stop = 1, method = "stiff")
     @test result["g.out"] ≈ 2 .* result.time
+end
+
+@testset "the methods of ode45 and ode23" begin
+    # An oscillation, whose exact values are known.
+    model = build(["v" => Integrator(0), "x" => Integrator(1), "k" => Gain(-1)],
+        ["v.out" => "x.in", "x.out" => "k.in", "k.out" => "v.in"])
+    function run(method, reltol)
+        result = simulate(model; stop = 10, method, reltol, abstol = reltol / 100, maxstep = 10)
+        return length(result.time), maximum(abs, result["x.out"] .- cos.(result.time))
+    end
+    for (method, order) in ("ode45" => 5, "ode23" => 3)
+        (fewPoints, largeError), (morePoints, smallError) = run(method, 1e-4), run(method, 1e-8)
+        @test largeError < 1e-2 && smallError < 1e-6
+        # With an error of this order, a solver needs this many more steps to make it 10^4 times smaller.
+        @test morePoints / fewPoints ≈ 1e4^(1 / order) rtol = 0.25
+    end
+    @test nameof(typeof(Embody.variable_step_solver("ode45"))) == :DP5
+    @test nameof(typeof(Embody.variable_step_solver("ode23"))) == :BS3
+
+    # A model without states has nothing to solve.
+    for method in ("ode45", "ode23")
+        result = simulate(build(["t" => Clock(), "g" => Gain(2)], ["t.out" => "g.in"]); stop = 1, method)
+        @test result["g.out"] ≈ 2 .* result.time
+    end
 end
 
 @testset "choosing it" begin
@@ -86,6 +113,12 @@ end
     @test fromFile["x.out"] == direct["x.out"] !=
           simulate(model; stop = 2, maxstep = 2 / 500)["x.out"]
     @test simulate(path; method = "variable").time[end] == 2
+    write(path, replace(read(path, String), "\"stiff\"" => "\"ode23\""))
+    @test simulate(path)["x.out"] == simulate(model; stop = 2, method = "ode23", maxstep = 2 / 500)["x.out"]
+    # The editor offers all of them.
+    page = read(joinpath(pkgdir(Embody), "editor", "index.html"), String)
+    menu = match(r"<select id=\"solver\".*?</select>"s, page).match
+    @test [m[1] for m in eachmatch(r"value=\"(\w+)\"", menu)] == [Embody.VARIABLE_METHODS; Embody.FIXED_METHODS]
 end
 
 end

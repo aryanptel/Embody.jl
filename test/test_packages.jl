@@ -31,14 +31,27 @@ function load(session, name)
     return find(answer, name)
 end
 
-const OWN = ["BrokenBlocks", "CraterMap", "FaultyBlocks", "MoonBlocks", "OrbitTools", "StarBlocks"]
+# The functions below are older than the packages that they load, so Julia has to look for new methods.
+latest(action, arguments...; options...) = Base.invokelatest(action, arguments...; options...)
+
+const OWN = ["BrokenBlocks", "CometBlocks", "CometMap", "FaultyBlocks", "MoonBlocks", "OrbitTools", "StarBlocks"]
+
+# A model file with a block of each type, all fed by a signal of 3.
+function write_model(path, types...)
+    block(name, type) = "[[blocks]]\nname = \"$name\"\ntype = \"$type\"\n"
+    write(path, "format_version = 1\nname = \"t\"\n", block("u", "Constant"), "value = 3.0\n",
+        (block("b$k", type) for (k, type) in enumerate(types))...,
+        ("[[connections]]\nfrom = \"u.out\"\nto = \"b$k.in\"\n" for k in eachindex(types))...)
+    return path
+end
+types_in(path) = [m[1] for m in eachmatch(r"type = \"(.*)\"", read(path, String))][2:end]
 
 with_block_packages() do folder
     # A package that fails also writes its error where Julia runs.
     session = with_logger(() -> start_editor(; workspace = Module(:Workspace)), NullLogger())
     document = Dict("document" => Dict("name" => "t",
         "blocks" => [Dict("name" => "u", "type" => "Constant", "value" => 3),
-            Dict("name" => "k", "type" => "Twice"), Dict("name" => "view", "type" => "Scope")],
+            Dict("name" => "k", "type" => "StarBlocks.Twice"), Dict("name" => "view", "type" => "Scope")],
         "connections" => [Dict("from" => "u.out", "to" => "k.in"),
             Dict("from" => "k.out", "to" => "view.in")]))
     known = length(LIBRARY)
@@ -55,8 +68,8 @@ with_block_packages() do folder
 
         @testset "nothing loads by itself, or by another name" begin
             call(session, "start")
-            @test "unknown block type `Twice`" in
-                  [p["message"] for p in call(session, "check", document)[2]["problems"]]
+            @test any(p -> startswith(p["message"], "unknown block type `StarBlocks.Twice`"),
+                call(session, "check", document)[2]["problems"])
             @test call(session, "load_package", Dict("name" => "StarBlocks"); token = "guess")[1] == 403
             for name in ("PlainPackage", "IndirectBlocks", "Embody", "TOML",
                 joinpath(folder, "StarBlocks"), "StarBlocks; exit()", "", 3)
@@ -67,12 +80,27 @@ with_block_packages() do folder
             @test all(name -> find(call(session, "packages")[2], name)["state"] == "not loaded", OWN)
         end
 
+        file = joinpath(folder, "model.toml")
+        problem(type) =
+            try
+                load_model(write_model(file, type))
+                ""
+            catch err
+                err.msg
+            end
+        @testset "a package that is not there" begin
+            @test occursin("unknown block type `StarBlocks.Twice`: its package is not loaded; load it with Packages",
+                problem("StarBlocks.Twice"))
+            @test occursin("no package `SunBlocks` that uses Embody", problem("SunBlocks.Spot"))
+            @test length(LIBRARY) == known
+        end
+
         @testset "loading a package" begin
             star = load(session, "StarBlocks")
             @test star["state"] == "loaded" && !star["can_load"]
             answer = call(session, "check", merge(document, Dict("block_types" => known)))[2]
             @test isempty(answer["problems"])
-            @test types(answer)["Star"] == types(answer)["Twice"] == "StarBlocks"
+            @test types(answer)["StarBlocks.Star"] == types(answer)["StarBlocks.Twice"] == "StarBlocks"
             @test types(answer)["Gain"] === nothing
             status, answer = call(session, "simulate", document)
             @test status == 200 && !haskey(answer, "problems")
@@ -80,23 +108,45 @@ with_block_packages() do folder
             @test count(type -> type.package == "StarBlocks", LIBRARY) == 2
         end
 
+        @testset "names with the package" begin
+            # A short name is not completed, but the message has the full one.
+            @test occursin("unknown block type `Twice`; write `StarBlocks.Twice` for the block of that package", problem("Twice"))
+            @test occursin("StarBlocks.Star", latest(repr, "text/plain", latest(load_model, write_model(file, "StarBlocks.Star"))))
+            @test occursin("the package `StarBlocks` has no such block", problem("StarBlocks.Twise"))
+
+            # Another package has a block of the same name, and both work in one model.
+            @test load(session, "MoonBlocks")["state"] == "loaded"
+            both = ["StarBlocks.Twice", "MoonBlocks.Twice", "MoonBlocks.Gain", "Gain"]
+            model = latest(load_model, write_model(file, both...))
+            latest(save_model, file, model)
+            @test types_in(file) == both
+            out = latest(simulate, latest(load_model, file); stop = 1)
+            @test [out["b$k.out"][end] for k in 1:4] == [6, 12, 6, 3]
+            # A short name that Embody has means the block of Embody.
+            @test occursin("write one of `StarBlocks.Twice`, `MoonBlocks.Twice` for", problem("Twice"))
+            @test only(latest(load_model, write_model(file, "Gain")).blocks[2:end]) isa Gain
+            @test_throws "cannot have a dot" register_block!(Gain; name = "My.Gain", category = "", summary = "",
+                build = Gain, values = block -> ())
+        end
+
         @testset "blocks in an extension belong to its package" begin
             @test load(session, "OrbitTools")["state"] == "loaded"
-            @test types(call(session, "start")[2])["Orbit"] == "OrbitTools"
+            @test types(call(session, "start")[2])["OrbitTools.Orbit"] == "OrbitTools"
         end
 
         @testset "a package that fails leaves no blocks behind" begin
             present = length(LIBRARY)
-            # This one needs MoonBlocks, which fails. So both have failed, and another try would not help.
-            crater = load(session, "CraterMap")
-            @test crater["state"] == "failed" && !crater["can_load"]
-            @test startswith(crater["reason"], "it needs `MoonBlocks`, which failed: a block type named `Twice`")
-            moon = find(call(session, "packages")[2], "MoonBlocks")
-            @test moon["state"] == "failed" && !moon["can_load"]
-            @test moon["reason"] == "a block type named `Twice` is already registered, by the package `StarBlocks`"
-            @test load(session, "MoonBlocks")["error"] == moon["reason"]
+            # This one needs CometBlocks, which fails. So both have failed, and another try would not help.
+            chart = load(session, "CometMap")
+            @test chart["state"] == "failed" && !chart["can_load"]
+            @test startswith(chart["reason"], "it needs `CometBlocks`, which failed: a block type named")
+            comet = find(call(session, "packages")[2], "CometBlocks")
+            @test comet["state"] == "failed" && !comet["can_load"]
+            @test comet["reason"] == "a block type named `CometBlocks.Comet` is already registered"
+            @test load(session, "CometBlocks")["error"] == comet["reason"]
+            @test occursin("the package `CometBlocks` could not be loaded", problem("CometBlocks.Comet"))
             faulty = load(session, "FaultyBlocks")
-            @test faulty["state"] == "failed" && occursin("`Faulty`", faulty["reason"]) &&
+            @test faulty["state"] == "failed" && occursin("`FaultyBlocks.Faulty`", faulty["reason"]) &&
                   occursin("mass must be positive", faulty["reason"])
             @test length(LIBRARY) == present
             @test call(session, "start")[1] == 200

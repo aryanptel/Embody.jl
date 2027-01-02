@@ -22,7 +22,7 @@ let paused = false, canContinue = false;
 let liveKeys = new Set();     // the keys that the running model listens to
 const held = new Set();
 let plotsOnly = false;     // a window from `plot_signals`, without a model
-let modelOfRun = null;     // the model as it was when last run
+let modelOfRun = null;     // what the results shown belong to: see `describeRun`
 
 // ---- Drawing everything ----
 
@@ -30,7 +30,10 @@ let modelOfRun = null;     // the model as it was when last run
 const isLayout = (key, value, owner) => (key === "layout" && (owner.type === "Scope" || typeof value === "object" && !Array.isArray(value))) || (key === "bends" && Array.isArray(value));
 const essentials = () => { const { name, analysis, linear_points, ...rest } = app.root;
   if (rest.simulation.from === "trim") rest.analysis = analysis;
-  return JSON.stringify([rest, usedFromWorkspace()], function (key, value) { return isLayout(key, value, this) ? undefined : value; }); };
+  return JSON.stringify([rest, usedFromWorkspace()], function (key, value) { return isLayout(key, value, this) || key === "input" && this.type === "ManualSwitch" ? undefined : value; }); };
+// Manual switches are kept apart, because they can be turned during a run, which then follows.
+const switchPositions = () => Object.fromEntries([...allBlocks()].filter(({ block }) => block.type === "ManualSwitch").map(({ block, name }) => [name, block.input ?? "in1"]));
+const describeRun = () => ({ model: essentials(), switches: switchPositions() });
 
 app.onChange = () => {
   draw();
@@ -67,7 +70,8 @@ app.onChange = () => {
   byId("real-time").disabled = running;
   keepScopes(new Set([...allBlocks()].filter(({ block }) => block.type === "Scope").map(({ name }) => name)));
   document.title = `${isDirty() ? "● " : ""}${app.root.name} – Embody`;
-  const isStale = modelOfRun !== null && essentials() !== modelOfRun;
+  if (runNow) sendSwitches();
+  const isStale = modelOfRun !== null && JSON.stringify(describeRun()) !== JSON.stringify(modelOfRun);
   if (modelOfRun !== null) setStale(isStale);
   document.body.classList.toggle("stale", isStale && !running);     // the numbers on Display blocks
 };
@@ -141,24 +145,24 @@ async function run(goOn = false) {
   await finishTyping();
   await check();            // the workspace may have changed
   app.onChange();
-  const model = essentials();
+  const thisRun = runNow = describeRun();
   try {
     const request = ask("simulate", { go_on: goOn });
     watchRun();
     const answer = await request;
     if (answer.problems) {
       setRunProblems(answer.problems);
-      if (shownLive) { setResults([]); showValues({}); }
+      if (shownLive) { setResults([]); showValues({}); modelOfRun = null; }
     }
     else {
       setRunProblems([]);
-      const first = modelOfRun === null;
+      const first = modelOfRun === null;      // and no signals were shown while it ran
       setResults(answer.scopes, answer.runs);
       showValues(answer.displays);
       if (first && !anyOpen() && answer.scopes.length) openScope(answer.scopes[0].name);
       if (answer.scopes.length === 0 && Object.keys(answer.displays).length === 0) toast("The model ran. Use Plot signals to see any signal, or add a Scope.");
       if (answer.not_set.length) toast(`Not stored in the workspace: ${answer.not_set.join(", ")}. The name is already something else there.`, 8);
-      modelOfRun = model;
+      modelOfRun = thisRun;
       canContinue = true;
       if (answer.stopped) toast(`Stopped at ${Number(answer.time.toPrecision(5))} s. Continue goes on from there.`);
       else if (answer.behind > 0.5) toast(`The model could not keep up with real time, and lost ${answer.behind.toFixed(1)} s. A longer step or sample time helps.`, 8);
@@ -167,6 +171,7 @@ async function run(goOn = false) {
     toast(error.message, 8);
   }
   running = false;
+  runNow = null;
   liveKeys = new Set();
   held.clear();
   app.onChange();
@@ -195,6 +200,7 @@ async function watchRun() {
       number = answer.runs.at(-1).number;
       const first = modelOfRun === null && !shownLive;
       shownLive = true;
+      modelOfRun = runNow;
       setResults(answer.scopes, answer.runs);
       if (first && !anyOpen() && answer.scopes.length) openScope(answer.scopes[0].name);
     } else if (number !== null) followResults(answer.from, answer.to);
@@ -207,6 +213,25 @@ function pause() {
   paused = !paused;
   app.onChange();
   return call("live", { paused });
+}
+
+// Tell the run which manual switches were turned since it began, also by an undo or in the panel.
+let runNow = null, sendingSwitches = false;
+async function sendSwitches() {
+  if (sendingSwitches) return;
+  sendingSwitches = true;
+  try {
+    while (runNow) {
+      const run = runNow;
+      const turned = Object.entries(switchPositions()).filter(([name, input]) => name in run.switches && run.switches[name] !== input);
+      if (turned.length === 0) break;
+      const answer = await call("live", { switches: Object.fromEntries(turned) });
+      if (!answer.running) { await wait(0.1); continue; }        // it has not begun yet, or has just ended
+      for (const [name, input] of turned) run.switches[name] = input;
+      app.onChange();
+    }
+  } catch { /* the run itself reports that the server is gone */ }
+  sendingSwitches = false;
 }
 
 const keyName = event => event.key === " " ? "space" : event.key.toLowerCase();
@@ -446,7 +471,7 @@ const duplicate = () => { if (copySelection()) paste(); };
 const showRunProblems = problems => { setRunProblems(problems); app.onChange(); };
 const showTestRuns = answer => {
   setResults(answer.scopes, answer.runs);
-  modelOfRun = essentials();
+  modelOfRun = describeRun();
   app.onChange();
 };
 

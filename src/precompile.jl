@@ -39,6 +39,20 @@ using PrecompileTools: @compile_workload
         JSON.json(analyse_document(session, doc, "trim"))
         JSON.json(analyse_document(session, doc, "linearise"))
     end
+    # Turning a switch must not hold up a run in real time.
+    let model = Model("t")
+        add!(model, "u", Sine())
+        add!(model, "s", ManualSwitch())
+        add!(model, "x", Integrator())
+        foreach(to -> connect!(model, "u.out" => to), ("s.in1", "s.in2"))
+        connect!(model, "s.out" => "x.in")
+        for options in ((;), (; step = 0.01, method = "euler"))
+            live = LiveRun()
+            turn_switches!(live, Dict("s" => "in2"))
+            run_with_switches(model, live; stop = 0.1, options...)
+            recent_result(live, LIVE_WINDOW_s)
+        end
+    end
     JSON.json(library_description())
     # The first use of each block, so that placing one in the editor is quick.
     every = Dict{String, Any}("name" => "all",

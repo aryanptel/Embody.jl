@@ -62,6 +62,40 @@ await check("the lever is right in a flipped and in a larger block", async () =>
   if (process.env.PICTURE_MANUAL) await page.screenshot({ path: process.env.PICTURE_MANUAL });
 });
 
+await check("a run follows a turn of the switch, and goes on", async () => {
+  await page.evaluate(async () => (await import("./model.js")).edit(doc => {
+    doc.simulation = { stop: 60, pace: 1 };
+    doc.blocks.push({ name: "t", type: "Clock" }, { name: "now", type: "Display" }, { name: "d", type: "Display" }, { name: "v", type: "Scope" });
+    doc.connections.push({ from: "t.out", to: "now.in" }, { from: "s.out", to: "d.in" }, { from: "s.out", to: "v.in" });
+    Object.assign(doc.layout, { t: { x: 60, y: 300 }, now: { x: 200, y: 300 }, d: { x: 340, y: 60 }, v: { x: 340, y: 180 } });
+  }));
+  const number = name => page.evaluate(name => Number(document.querySelector(`text.number[data-block="${name}"]`).textContent), name);
+  const shows = (name, value) => page.waitForFunction(([name, value]) => Number(document.querySelector(`text.number[data-block="${name}"]`).textContent) === value, [name, value]);
+  await page.locator("#run").click();
+  await page.waitForFunction(() => Number(document.querySelector('text.number[data-block="now"]').textContent) > 0.5);
+  assert.equal(await number("d"), 2);
+  for (const value of [1, 2, 1]) {
+    const before = await number("now");
+    await doubleClick();
+    await shows("d", value);
+    await page.waitForFunction(before => Number(document.querySelector('text.number[data-block="now"]').textContent) > before + 0.5, before);
+    assert.ok(await number("now") < before + 4);           // it did not begin again, nor jump
+  }
+  await page.keyboard.press("Control+z");
+  await shows("d", 2);
+  assert.ok(await page.locator("#run").isDisabled());      // still the same run
+  const isOld = () => page.locator(".scope-window footer", { hasText: "The model has changed" }).count();
+  assert.equal(await page.locator(".scope-window footer").count(), 1);
+  assert.equal(await isOld(), 0);
+  await page.locator("#stop").click();
+  await page.waitForFunction(() => !document.querySelector("#run").disabled);
+  assert.equal(await isOld(), 0);
+  await doubleClick();                                     // after the run, the results are old
+  assert.equal(await isOld(), 1);
+  await page.keyboard.press("Control+z");
+  assert.equal(await isOld(), 0);
+});
+
 await check("the position is saved", async () => {
   await page.keyboard.press("Control+s");
   await page.waitForFunction(() => document.body.innerText.includes("Saved."));

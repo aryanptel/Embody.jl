@@ -295,11 +295,53 @@ end
     @test result["x.out"][end] ≈ 1.25 atol = 1e-9
     @test jumps_at(result, 0.75) && Set(result["d.out"]) == Set([0.0, 1.0])
 
+    # Also with the longest steps that the delay allows.
+    for solver in ((;), (; method = "stiff"))
+        result = simulate(model; stop = 50, maxstep = 10, solver...)
+        @test result["x.out"][end] ≈ 49.25 atol = 1e-9
+        @test jumps_at(result, 0.75) && maximum(diff(result.time)) > 0.4
+    end
+
     model = build(["s" => Sine(frequency = 3), "d" => TimeDelay(0.5)], ["s.out" => "d.in"])
     result = simulate(model; stop = 5, maxstep = 0.02)
     late = result.time .> 0.5 + 1e-9
     @test result["d.out"][late] ≈ sin.(3 .* (result.time[late] .- 0.5)) atol = 1e-5
     @test all(==(0), result["d.out"][result.time .< 0.5])
+end
+
+@testset "time delays in a loop" begin
+    # A sampled controller and three delays. Each jump would come back after every sum of the delays.
+    controlled = build(["r" => SignalGenerator("square"; frequency = 3.3), "e" => Sum("+-"), "limit" => Saturation(-0.3, 0.3),
+            "h" => ZeroOrderHold(0.001), "b" => Sum("+---"), "g" => Gain(0.07), "x" => Integrator(),
+            "d1" => TimeDelay(0.0011), "d2" => TimeDelay(0.0023), "d3" => TimeDelay(0.05)],
+        ["r.out" => "e.in1", "x.out" => "e.in2", "e.out" => "limit.in", "limit.out" => "h.in", "h.out" => "b.in1",
+            "d1.out" => "b.in2", "d2.out" => "b.in3", "d3.out" => "b.in4", "b.out" => "g.in", "b.out" => "x.in",
+            "g.out" => "d1.in", "g.out" => "d2.in", "g.out" => "d3.in"])
+    result = simulate(controlled; stop = 0.4)
+    @test length(result.time) < 1200        # two at each of the 400 samples, and a few more
+    # Short fixed steps, which are a part of all delays and of the sample time, give the same.
+    reference = simulate(controlled; stop = 0.4, method = "rk4", step = 0.00002)
+    at(run, t) = run["x.out"][searchsortedlast(run.time, t + 1e-9)]
+    @test all(t -> isapprox(at(result, t), at(reference, t); atol = 1e-5), 0:0.001:0.4)
+
+    # A jump that goes round a loop: x' = 1(t - 0.3) - x(t - 1).
+    model = build(["s" => Step(time = 0.3), "e" => Sum("+-"), "d" => TimeDelay(1), "x" => Integrator()],
+        ["s.out" => "e.in1", "d.out" => "e.in2", "e.out" => "x.in", "x.out" => "d.in"])
+    result = simulate(model; stop = 3)
+    exact(t) = max(t, 0) - max(t - 1, 0)^2 / 2 + max(t - 2, 0)^3 / 6
+    @test result["x.out"] ≈ exact.(result.time .- 0.3) atol = 1e-4
+
+    # Only delays in a loop are treated so, also when a subsystem closes it.
+    marked(model) = [block.inLoop for block in Embody.mark_loops(first(Embody.flatten(model))).blocks if block isa TimeDelay]
+    @test marked(controlled) == [true, true, true]
+    inner = build(["in" => Inport(), "d" => TimeDelay(1), "out" => Outport()], ["in.out" => "d.in", "d.out" => "out.in"])
+    chain = build(["s" => Step(), "p" => Subsystem(inner), "x" => Integrator(), "after" => TimeDelay(2)],
+        ["s.out" => "p.in", "p.out" => "x.in", "x.out" => "after.in"])
+    @test marked(chain) == [false, false]
+    loop = build(["p" => Subsystem(inner), "x" => Integrator(1), "after" => TimeDelay(2)],
+        ["x.out" => "p.in", "p.out" => "x.in", "x.out" => "after.in"])
+    @test marked(loop) == [true, false]
+    @test !loop.blocks[3].inLoop && !inner.blocks[2].inLoop         # the model itself stays as it is
 end
 
 @testset "rate limiter" begin

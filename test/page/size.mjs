@@ -94,6 +94,28 @@ await check("a block does not become too small, nor move when pushed", async () 
   await undo();
 });
 
+await check("only a constant can be low, with its name beside it", async () => {
+  const at = await place("low");
+  await resize("low", "right bottom", 0, -300);
+  assert.deepEqual(await box("low"), { x: at.x, y: at.y, w: 40, h: 20 });
+  assert.equal((await place("low")).height, 20);
+  assert.deepEqual(await ports("low"), [{ x: at.x + 40, y: at.y + 10 }]);
+  const name = () => page.evaluate(() => {
+    const block = [...document.querySelectorAll("#canvas g.block")].find(g => g.querySelector(".name").textContent === "low");
+    const text = block.querySelector(".name").getBBox();
+    return { left: text.x, right: text.x + text.width, top: text.y, bottom: text.y + text.height };
+  });
+  let text = await name();
+  assert.ok(text.right <= 0 && text.top >= 0 && text.bottom <= 20, JSON.stringify(text));
+  await resize("low", "right bottom", 0, 20);
+  assert.deepEqual(await place("low"), at);                 // the usual height is not kept
+  text = await name();
+  assert.ok(text.top >= 40, JSON.stringify(text));
+  await undo();
+  await undo();
+  assert.deepEqual(await place("low"), at);
+});
+
 await check("Escape leaves the size as it was", async () => {
   const at = await place("x");
   await resize("x", "left top", -60, -60, { drop: false });

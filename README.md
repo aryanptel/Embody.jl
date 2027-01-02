@@ -82,7 +82,8 @@ The window is arranged around the diagram:
 - **Block library.** The blocks are on the left. They are placed by dragging, or by a double-click on an empty place of the diagram and
   a search by name.
 - **Diagram.** A block dropped on a wire is inserted into it. The size of a block is changed by dragging a corner, and wires can be moved
-  by hand. **Auto arrange** places the blocks and wires so that few wires cross, and can be undone in one step.
+  by hand. **Auto arrange** places the blocks and wires so that few wires cross, changes the height of blocks where that makes wires
+  straight, and can be undone in one step.
 - **Properties.** The panel on the right shows the settings of the selected block, or the variables of the model.
 
 Results are shown in `Scope` blocks, as numbers in `Display` blocks, or with **Plot signals**, which lists every signal of the last run.

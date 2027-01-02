@@ -98,6 +98,9 @@ console.log("  ✓ blocks with the same name from two packages are told apart");
 // Hide the blocks of a package that the model uses.
 const model = () => page.evaluate(async () => JSON.stringify((await import("./model.js")).app.root));
 await page.waitForFunction(async () => (await import("./model.js")).app.ports.twice?.outputs.length === 1);
+// The two blocks show the names of their ports, in the diagram but not in the library.
+assert.deepEqual(await page.locator("#canvas g.block text.label").allTextContents(), ["in", "out", "in", "out"]);
+assert.equal(await item("Doubles a signal").locator("text.label").count(), 0);
 const before = await model();
 await picture("library");
 await page.click("#packages");

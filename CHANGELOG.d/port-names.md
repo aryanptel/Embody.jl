@@ -1,0 +1,1 @@
+- In the editor, the blocks of a package show the names of their ports

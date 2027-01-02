@@ -96,7 +96,8 @@ using Embody, WaterBlocks
 open_editor()
 ```
 
-If the editor is already open, the new blocks appear when you go back to its window. They are shown as boxes with their names.
+If the editor is already open, the new blocks appear when you go back to its window. They are shown as boxes with
+their names and those of their ports.
 
 A model file does not load the package that it needs. Without it, a message names the package and says whether it is in the
 Julia project. Load the package, and go back to the editor.

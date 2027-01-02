@@ -121,8 +121,8 @@ function displayTable(block, { w, h, table: { rows, shownRows, shownColumns, col
 }
 
 // The outline, size and text of a block, at the smallest size that shows it well.
-// `room` is how many more characters of a long text fit in a block made wider.
-function form(block, { inputs, outputs }, room = 0) {
+// `room` is how many more characters of a long text fit in a block made wider. The library has no room for `names` of ports.
+function form(block, { inputs, outputs }, room = 0, names = true) {
   const shorten = (text, limit) => cut(text, limit + room);
   const control = controlPort(block) !== null && inputs.length > 0;      // the last input, on top
   const rows = Math.max(inputs.length - (control ? 1 : 0), outputs.length);
@@ -199,7 +199,12 @@ function form(block, { inputs, outputs }, room = 0) {
     }
     case "StateSpace": return { ...box(), w: 80, rows: ["ẋ = Ax + Bu", "y = Cx + Du"] };
     case "Constant": return { ...box([shorten(value(block, "value"), 20)]), lowest: LOW };
-    default: return box(block.type in DRAWINGS ? [] : [shorten(shortName(block.type), 20)]);
+    default: {
+      if (block.type in DRAWINGS) return box();
+      const texts = [shorten(shortName(block.type), 20)];
+      // The editor has no drawing for a block of a package, so the names tell what its ports are.
+      return names && typeOf(block)?.package ? labelled(texts, true, true) : box(texts);
+    }
   }
 }
 
@@ -360,7 +365,7 @@ export function drawBlock(block, wrong, connected) {
 export function thumbnail(type) {
   const block = { name: "", type: type.name };
   if (type.name === "Subsystem") block.blocks = [{ name: "in1", type: "Inport" }, { name: "out1", type: "Outport" }];
-  const shape = form(block, type.ports);
+  const shape = form(block, type.ports, 0, false);
   const inputs = portSpots(shape, type.ports.inputs.length, false, false), outputs = portSpots(shape, type.ports.outputs.length, true, false);
   const scale = Math.max(1, (shape.w + 16) / 76);      // shrink a wide block to fit
   return svg("svg", { class: "thumbnail", viewBox: `${shape.w / 2 - 38 * scale} ${shape.h / 2 - 27 * scale} ${76 * scale} ${54 * scale}`, "aria-hidden": "true" },

@@ -420,8 +420,8 @@ export function fit() {
     Object.assign(view, { x: 0, y: 0, scale: 1 });
     return draw();
   }
-  const left = Math.min(...boxes.map(b => b.x)) - 50, top = Math.min(...boxes.map(b => b.y)) - 50;
-  const w = Math.max(...boxes.map(b => b.x + b.w)) + 50 - left, h = Math.max(...boxes.map(b => b.y + b.h)) + 60 - top;
+  const left = Math.min(...boxes.map(b => b.x - b.nameLeft)) - 50, top = Math.min(...boxes.map(b => b.y)) - 50;
+  const w = Math.max(...boxes.map(b => b.x + b.w + b.nameRight)) + 50 - left, h = Math.max(...boxes.map(b => b.y + b.h)) + 60 - top;
   const height = Math.max(100, canvas.clientHeight - BELOW);
   view.scale = Math.min(1.4, canvas.clientWidth / w, height / h);
   view.x = (canvas.clientWidth - w * view.scale) / 2 - left * view.scale;

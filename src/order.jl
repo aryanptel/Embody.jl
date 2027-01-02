@@ -56,6 +56,21 @@ function find_order(model::Model)
     return order, loops
 end
 
+# A model in which the blocks know that their outputs act back on their inputs, also if that takes time.
+function mark_loops(model::Model)
+    any(block -> block isa TimeDelay, model.blocks) || return model
+    needs = [Int[] for _ in model.blocks]
+    foreach((((i, _), (source, _)),) -> push!(needs[i], source), model.sources)
+    foreach(((i, gate),) -> push!(needs[i], gate), model.gates)
+    leader = loop_leaders(needs)
+    model = copy(model)
+    for (i, block) in enumerate(model.blocks)
+        (count(==(leader[i]), leader) > 1 || i in needs[i]) && (model.blocks[i] = in_loop(block))
+    end
+    return model
+end
+in_loop(block::AbstractBlock) = block       # for most it makes no difference
+
 # Numbers from 1 on, each after those it needs. Leaves out any that are in a loop or need one.
 function sort_by_needs(needs)
     neededBy = turn_around(needs)

@@ -35,6 +35,8 @@ given by functions, and a block defines only the ones it needs.
 | `event!(x, b, k, on, z, u, t)` | Change `x` when condition `k` has changed | does nothing |
 | `turn_count(b)` | How many values the solver must watch for a turn | 0 |
 | `turning_values!(values, b, z, u, t)` | Compute those values | does nothing |
+| `tells_turns(b)` | Does `may_turn` say anything for this block? | `false` |
+| `may_turn(b, before, after, passed_s)` | May those values turn close to this part of a step? | `true` |
 | `start!(x, z, b, u, t)` | Set states from the first inputs | does nothing |
 | `accept!(z, b, x, u, t)` | Remember a completed step (continuous blocks) | does nothing |
 | `largest_step(b)` | The longest step allowed | no limit |
@@ -119,6 +121,25 @@ be judged once the model is finished: unconnected inputs and algebraic loops tha
 To evaluate the model at a time `t`, the engine calls `outputs!` on each block in
 sorted order, then `derivatives!` on each block with continuous states.
 
+**Only blocks with something to do.** Julia looks up the method for each block when it is called, which often takes
+longer than the block's own work. So `compile` makes lists of the blocks that matter in each part of a step: those with
+conditions, with continuous states, with samples, and with their own method of `accept!`, `trial_state!` or
+`hold_state!`. An ordinary loop over blocks must not take them out of tuples, as that copies a `BlockRunner` and is slow.
+
+**Groups of blocks** (`src/groups.jl`). In a longer run, the lists that are called most often change to groups: for
+outputs, conditions and derivatives. A `BlockGroup` has the types of its blocks, up to 50, in its own type. So Julia
+compiles one function that calls them all, and looks up only that one. This happens after 20,000 passes through a list,
+because compiling took 0.5 s to 0.7 s for models with about 300 blocks. The results are exactly the same. Julia keeps
+the functions, so the next run of the same model does not compile them again. Julia 1.14 also stores them on disk. In a
+new session, the change then takes less than 0.1 s. Blocks in an algebraic loop are still called
+one by one.
+
+**No evaluation twice.** A run often needs the signals again at the same time and states: the last stage of a
+solver step is also where conditions are checked and signals are recorded. `evaluate_outputs!` then
+keeps what is in storage, if the caller allows that with `reuse`. So any code that changes something else that
+signals depend on, such as the state of a sampled block, must call `forget_evaluation!`. Trimming and linearising
+change storage directly, so they never reuse.
+
 **Algebraic loops** (`src/loops.jl`). The outputs that were taken as known are guessed. One pass through
 the loop computes them again, and Newton's method changes the guess until both agree.
 
@@ -179,7 +200,8 @@ nothing changes.
 - What `Backlash` and `RateLimiter` do depends on where their input turns, which no condition shows. They
   declare values to watch, and the solver also ends a step where one of these has its highest or lowest point.
   It looks at nine times in each step, so a turn and back between two of them can be missed. Fixed steps do not
-  look for turns.
+  look for turns. A `RateLimiter` is asked first, for three parts of the step: if its input changes at less than half of
+  both rates in all of them, the solver does not look further.
 - Some systems switch back and forth without end, such as `x' = -sign(x)` at zero.
   After 60 crossings very close together, the engine takes steps of `maxstep / 20` and
   accepts their error, until the switching stops.
@@ -199,6 +221,11 @@ chooses its automatic maximum step in the same way, with a third of a cycle.
 the most accurate on five, and on stiff ones took about 1/100 of Tsit5's time. It needs to
 know how the derivatives change with each state. We measure that ourselves, never across a
 switch: a difference across one looks like an almost infinite slope, which stalls the solver.
+
+`"ode45"` is DP5 and `"ode23"` is BS3, the methods of the Simulink® solvers with these names. In a model of a winch that is
+sampled every 0.5 ms, they were the best of 19 methods for a relative tolerance of 1e-6 and among the best for 1e-3.
+High orders and methods that use earlier steps were no better there, as the solver starts again at each sample. On five
+of our examples DP5 needed about as many evaluations as Tsit5, but its errors were mostly larger, so Tsit5 stays the default.
 
 `simulate(model; step = 0.001)` uses a fixed step instead, with a small Euler, Heun or RK4
 loop of our own. The step must divide the base period exactly. The times of steps are
@@ -228,7 +255,13 @@ good for debugging, but memory grows with model size and run length. For large m
 
 ## 5. Model files
 
-Models are saved as TOML with a `format_version`, by `save_model` and the editor.
+Models are saved with a `format_version`, by `save_model` and the editor. Files named `.yaml` or `.yml` are YAML, with one line
+for each block, connection and position. All others are TOML, and hold the same document. The editor saves new models as YAML.
+
+- **Comments in YAML files are kept.** Packages for YAML drop them, so `src/yaml` has its own reader and writer. The reader takes
+  the part of YAML 1.2 that models need, and gives an error with the line number for the rest. Before a file is replaced, it is
+  read again, and each comment goes to the block, connection or setting that it belonged to. Blocks are found by name, and
+  connections by the input they lead to. If the old file cannot be read, it is not replaced.
 
 - **Loading a model never runs code from the file.** Block types are looked up in a
   list of registered blocks, and unknown names are errors.

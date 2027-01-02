@@ -278,7 +278,7 @@ function linear_matrices(setup::LinearSetup)
     state, input = 1:(length(x0) + length(z0)), uPart
     C, D = slopes[outputRows, state], slopes[outputRows, input]
 
-    if isempty(sampled_runners(compiled))
+    if isempty(compiled.sampled)
         A, B, period_s = slopes[rateRows, state], slopes[rateRows, input], 0.0
     else
         period_s = Float64(compiled.base_s * only(compiled.multiples))

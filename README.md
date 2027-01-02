@@ -6,7 +6,7 @@
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 Embody is a Model-Based Design tool for modelling dynamic systems and designing controllers, written in Julia. Systems can be
-constructed as block diagrams in the graphical user interface or through scripts. The models are saved as TOML files, which can be used
+constructed as block diagrams in the graphical user interface or through scripts. The models are saved as YAML or TOML files, which can be used
 directly for simulation. In addition, eMBoDy offers built-in functionality for finding steady-state operating points, linearising
 models, and tuning and optimising controller gains. The tool also offers C code generation for sampled controllers. The models can be
 integrated with a wide range of Julia packages for optimisation, control and analysis.
@@ -132,7 +132,7 @@ result = simulate(model; stop = 5)
 result["x.out"][end]                    # 4.0
 
 open_editor(model)                      # the same model as a diagram
-save_model("ramp.toml", model)          # a readable text file, suited to version control
+save_model("ramp.yaml", model)          # a readable text file, suited to version control
 ```
 
 ## Extending the library

@@ -4,7 +4,7 @@ environment_id = "33b00003-9b64-4d13-a48c-3241dd56351c"
 environment_name = "Embody"
 julia_version = "1.14.0-rc2"
 manifest_format = "2.2"
-project_hash = "1485626b6ee6da8f1e6c7c93639d88e506e31075"
+project_hash = "ffbc75483460cd29369d11af8e11cab18cc528cb"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "00374eeeb7065e0d08fbc44a813d41ed109a4ffa"
@@ -700,7 +700,7 @@ version = "1.7.1"
     edition = "1.13"
 
 [[deps.Embody]]
-deps = ["EzXML", "GLFW", "Geodesy", "HTTP", "ISAtmosphere", "JSON", "LinearAlgebra", "NonlinearSolveFirstOrder", "OrdinaryDiffEqRosenbrock", "OrdinaryDiffEqTsit5", "PrecompileTools", "REPL", "Random", "RecipesBase", "SciMLBase", "Sockets", "StableRNGs", "TOML", "ZipFile"]
+deps = ["EzXML", "GLFW", "Geodesy", "HTTP", "ISAtmosphere", "JSON", "LinearAlgebra", "NonlinearSolveFirstOrder", "OrdinaryDiffEqLowOrderRK", "OrdinaryDiffEqRosenbrock", "OrdinaryDiffEqTsit5", "PrecompileTools", "REPL", "Random", "RecipesBase", "SciMLBase", "Sockets", "StableRNGs", "TOML", "ZipFile"]
 path = "."
 uuid = "33b00003-9b64-4d13-a48c-3241dd56351c"
 version = "0.1.0"
@@ -1999,6 +1999,16 @@ version = "3.16.5"
     [deps.OrdinaryDiffEqDifferentiation.weakdeps]
     CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
     SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+
+[[deps.OrdinaryDiffEqLowOrderRK]]
+deps = ["DiffEqBase", "FastBroadcast", "LinearAlgebra", "MuladdMacro", "OrdinaryDiffEqCore", "RecursiveArrayTools", "Reexport", "SciMLBase"]
+git-tree-sha1 = "174e1403e022158a9d22cbf5161dbc8ebba0ab95"
+registries = "General"
+uuid = "1344f307-1e59-4825-a18e-ace9aa3fa4c6"
+version = "2.5.1"
+
+    [deps.OrdinaryDiffEqLowOrderRK.julia]
+    edition = "1.13"
 
 [[deps.OrdinaryDiffEqRosenbrock]]
 deps = ["ADTypes", "ArrayInterface", "DiffEqBase", "DifferentiationInterface", "FastBroadcast", "FiniteDiff", "ForwardDiff", "LinearAlgebra", "LinearSolve", "MacroTools", "MuladdMacro", "OrdinaryDiffEqCore", "OrdinaryDiffEqDifferentiation", "OrdinaryDiffEqRosenbrockTableaus", "PrecompileTools", "Preferences", "RecursiveArrayTools", "Reexport", "SciMLBase"]

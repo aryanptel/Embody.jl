@@ -13,7 +13,7 @@ const FILES = ["interface", "basic_blocks", "model", "order", "loops",
     "linear", "sampled", "filters", "events", "functions", "subsystem", "tags", "conditional", "reference",
     "expressions", "nonlinear", "environment", "state", "live", "links",
     "pid", "motor_demo", "fixed_step", "stiff", "trim", "linearise", "responses",
-    "tune", "harness", "six_dof", "modelfile", "ccode", "sil",
+    "tune", "harness", "six_dof", "modelfile", "yaml", "ccode", "sil",
     "simulink", "editor", "live_model", "examples", "menu", "parallel", "block_package",
     "packages", "quality"]
 # Together these take about half of the time. A new file belongs to the others, unless it is slow.

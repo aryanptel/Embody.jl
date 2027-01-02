@@ -80,6 +80,9 @@ export function problemsHere() {
 
 export const findBlock = name => app.doc.blocks.find(b => b.name === name);
 export const typeOf = block => app.library.get(block.type);
+// A type from a package is named with it, such as "WaterBlocks.Tank". The page shows the short name.
+export const shortName = type => type.split(".").at(-1);
+export const origin = type => type?.package ? ` From the package ${type.package}.` : "";
 export const place = name => app.doc.layout[name] ??= { x: 0, y: 0 };
 export function portsOf(block) {
   if (isSubsystem(block)) {
@@ -321,7 +324,7 @@ function firstTag(type) {
 
 // `also(doc, name)` can change more in the same step.
 export function addBlock(type, x, y, also) {
-  const name = freeName({ Inport: "in1", Outport: "out1" }[type] ?? type.replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase());
+  const name = freeName({ Inport: "in1", Outport: "out1" }[type] ?? shortName(type).replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase());
   app.selection = new Set([name]);
   app.wire = null;
   const tag = type === "Goto" || type === "From" ? { tag: firstTag(type) } : {};

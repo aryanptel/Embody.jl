@@ -357,6 +357,7 @@ dialog:has(.analysis) { width: 820px; max-width: 96vw; }
 .menu button:is(:hover, :focus):not(:disabled) { background: var(--accent-soft); border-color: transparent; outline: none; }
 .menu input { width: 220px; margin: 3px 3px 5px; }
 .menu .found button { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+.menu .found small { margin-left: auto; color: var(--muted); }
 .menu .thumbnail { width: 45px; height: 32px; }
 .menu-title { color: var(--muted); font-size: 12px; padding: 5px 12px 3px; }
 .point { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }

@@ -9,8 +9,8 @@ To write a block, extend the functions it needs: `inports`, `outports`,
 `feedthrough`, `sample_time`, `initial_continuous`, `initial_discrete`,
 `switch_times`, `outputs!`, `derivatives!` and `update!`. Blocks that switch or need
 the past can also use `condition_count`, `conditions!`, `event!`, `turn_count`,
-`turning_values!`, `start!`, `accept!`, `resume!`, `largest_step` and `usual_step`. They are not exported, so extend them
-as `Embody.outputs!(...) = ...`. Use [`check_block`](@ref) to test the result.
+`turning_values!`, `tells_turns`, `may_turn`, `start!`, `accept!`, `resume!`, `largest_step` and `usual_step`. They are not
+exported, so extend them as `Embody.outputs!(...) = ...`. Use [`check_block`](@ref) to test the result.
 """
 abstract type AbstractBlock end
 
@@ -162,6 +162,15 @@ turn_count(::AbstractBlock) = 0
 Write the values whose turns matter. They must change smoothly between events.
 """
 turning_values!(values, ::AbstractBlock, z, u, t) = nothing
+
+"""
+    may_turn(block, before, after, passed_s)
+
+Whether one of those values may turn close to a part of a step, given the values at its two ends. Return false only if they are
+far from it. The solver then saves the work of looking for a turn. It asks only blocks for which `tells_turns` is true.
+"""
+may_turn(::AbstractBlock, before, after, passed_s) = true
+tells_turns(::AbstractBlock) = false
 
 # ---- The start, and the past ----
 

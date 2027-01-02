@@ -1,7 +1,7 @@
 # Model files: docs/design/001-engine.md, section 5.
 #
 # A "document" is a model as nested dictionaries and arrays, with the same layout
-# whether it came from a TOML file or from the editor. Nothing in it is ever run.
+# whether it came from a TOML file, a YAML file or from the editor. Nothing in it is ever run.
 
 const FORMAT_VERSION = 1
 
@@ -25,7 +25,8 @@ message_of(err) = sprint(showerror, err)
 """
     load_model(path, workspace = Main; variables...)
 
-Read a model from a TOML file. A variable used by a block is looked for in this order:
+Read a model from a TOML file, or from a YAML file if the name ends in `.yaml` or `.yml`. A variable
+used by a block is looked for in this order:
 
 1. keyword arguments, as in `load_model("motor.toml"; Kp = 3)`;
 2. the variables stored in the file;
@@ -41,7 +42,7 @@ hold unfinished work; `simulate` reports those.
 """
 function load_model(path::AbstractString, workspace::Union{Nothing, Module} = Main; variables...)
     text = read(path, String)
-    doc = parse_document(text)
+    doc = parse_document(text, path)
     model, problems = build_model(doc; place = place_of_file(path), variables, workspace)
     isempty(problems) || throw(ArgumentError(
         "cannot load $(repr(path)):" *
@@ -52,7 +53,12 @@ end
 """
     save_model(path, model)
 
-Write a model to a TOML file, replacing any file already there.
+Write a model to a TOML file, replacing any file already there. If the name ends in `.yaml` or `.yml`, write a YAML
+file, with one line for each block, connection and position.
+
+Comments in a YAML file are kept, both those in the file that is replaced and those in the file that the model was
+loaded from. A comment belongs to the block, connection or setting in its line, or else in the next one. If that is no
+longer in the model, the comment is left out, and a warning shows it. Comments in a TOML file are not kept.
 
 A model that was opened in the editor or loaded from a file keeps the positions of its blocks, its
 variables, and settings that use a variable, such as `Kp`. A setting changed in Julia since then is
@@ -60,14 +66,43 @@ written as its value.
 """
 function save_model(path::AbstractString, model::Model)
     doc = drawn_document(model; folder = dirname(abspath(path)))
-    text = format_document(doc)
+    text, lost = text_for_file(path, doc, earlier_texts(path, model.drawing))
     replace_file(path, text)
+    isempty(lost) || @warn "These comments were left out, as what they belong to is no longer in the model:\n" *
+                           join("  " .* lost, "\n")
     current_drawing!(model)
     drawing = remember_file!(model, path, text)
     # Files that the model uses are now named from the folder of this one.
     isequal(drawing.document, doc) ||
         (model.drawing = with_document(drawing, doc, drawing.known))
     return nothing
+end
+
+is_yaml(path) = lowercase(last(splitext(path))) in (".yaml", ".yml")
+
+# The YAML files with comments to keep when a model is written to `path`. The file there can have been changed by
+# hand since the model was loaded, so it is read again.
+function earlier_texts(path, drawing)
+    texts = String[]
+    is_yaml(path) || return texts
+    isThere = isfile(path)
+    if drawing !== nothing && drawing.path !== nothing && is_yaml(drawing.path) &&
+       !(isThere && isfile(drawing.path) && samefile(path, drawing.path))
+        push!(texts, drawing.text)
+    end
+    isThere && push!(texts, read(path, String))
+    return texts
+end
+
+# The text of a model for a file with this name, and the comments of `earlier` files that have no place anymore.
+function text_for_file(path, doc, earlier)
+    is_yaml(path) || return format_document(doc), String[]
+    try
+        return Yaml.update_yaml(doc, earlier)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("cannot keep the comments in $(repr(path)), so it was not changed: $(err.msg)"))
+    end
 end
 
 # Write next to the file, then swap, so that a failure cannot leave half a model.
@@ -90,12 +125,11 @@ function describe(problem::Problem)
     "block `$(problem.block)`: $(problem.message)"
 end
 
-read_document(path) = parse_document(read(path, String))
+read_document(path) = parse_document(read(path, String), path)
 
-function parse_document(text::AbstractString)
-    doc = TOML.tryparse(text)
-    doc isa TOML.ParserError && throw(ArgumentError(
-        "this is not a valid model file: $(sprint(showerror, doc))"))
+# The name of the file says whether it is TOML or YAML.
+function parse_document(text::AbstractString, path::AbstractString = "")
+    doc = is_yaml(path) ? parse_yaml(text) : parse_toml(text)
     version = get(doc, "format_version", nothing)
     version isa Integer ||
         throw(ArgumentError("this is not an Embody model: it has no `format_version`"))
@@ -103,6 +137,23 @@ function parse_document(text::AbstractString)
         "this model uses file format $version, but this version of Embody only reads up to " *
         "$FORMAT_VERSION; a newer version is needed"))
     return doc
+end
+
+function parse_toml(text)
+    doc = TOML.tryparse(text)
+    doc isa TOML.ParserError && throw(ArgumentError(
+        "this is not a valid model file: $(sprint(showerror, doc))"))
+    return doc
+end
+
+function parse_yaml(text)
+    data = try
+        Yaml.read_yaml(text).data
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("this is not a valid model file: $(err.msg)"))
+    end
+    return data isa Table ? data : Dict{String, Any}()
 end
 
 # ---- Document to model ----

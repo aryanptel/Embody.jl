@@ -17,7 +17,7 @@ connect!(model, "x.out" => "scope.in")
 
 result = simulate(model; stop = 5)
 result["scope.in"][end]                 # 4.0
-save_model("ramp.toml", model)
+save_model("ramp.yaml", model)
 ```
 
 Code is a good choice for models with a regular structure, for tests, and for studies that build many variants. For most other models, a
@@ -41,7 +41,8 @@ A block of [your own type](#your-own-type-of-block) must be registered with `reg
 
 ### Files
 
-`save_model` and the editor write a readable text file in the TOML format, which works well with version control. A file can be loaded
+`save_model` and the editor write a readable text file, which works well with version control. The name decides the format:
+[YAML](#yaml-files-with-comments) if it ends in `.yaml`, otherwise TOML. The editor suggests YAML for a new model. A file can be loaded
 as a model, or simulated directly with other values for its variables:
 
 ```julia
@@ -55,6 +56,33 @@ out = simulate(file; stop = 5, parameters = (Kp = 3,))
 A signal is named `block.port`, or just `block` where that is clear. You can also [give it a name](editor.md#signal-names).
 Where a signal jumps, the time appears twice in the result, with the values before and after the jump.
 
+### YAML files with comments
+
+A YAML file has one line for each block, connection and position, so it is much shorter than a TOML file, and easier to read and to
+change by hand. To convert a model, save it under another name:
+
+```julia
+save_model("motor_speed.yaml", load_model(file))
+```
+
+Everything that takes a model file also takes a YAML file: `load_model`, `simulate`, `open_editor`, **Open** and **Save as** in the
+editor, and the block `ModelReference`. You can write comments in it, and they stay when the model is saved by `save_model` or the editor:
+
+```yaml
+blocks:
+  # Limits the speed of the winch.
+  - {name: limiter, type: RateLimiter, falling: -10.0, rising: 10.0}  # m/s²
+```
+
+- A comment belongs to the block, connection or setting in its line, or else in the next one. It moves with a block that you rename.
+- If you delete a block, its comments go too, and a message shows them.
+- If you save a model from one YAML file over a different one, the comments of both files are kept.
+- Each entry always takes one line, in aligned columns. Your own spaces and line breaks inside an entry are not kept, but empty lines
+  between entries with comments are.
+- Put text with special characters, such as `:`, `#`, `[` or `,`, in quotes. Anchors (`&`, `*`) and text over several lines (`|`, `>`)
+  are not supported.
+- A model saved as TOML loses its comments.
+
 ## Importing a Simulink® model
 
 `import_simulink` makes a model from an `.slx` file. MATLAB is not needed:
@@ -62,7 +90,7 @@ Where a signal jumps, the time appears twice in the result, with the values befo
 ```julia
 model, report = import_simulink("winch.slx"; RATIO = 6.2, RADIUS = 0.16)
 report                                  # shows what was not converted
-save_model("winch.toml", model)
+save_model("winch.yaml", model)
 open_editor(model)
 ```
 
@@ -163,6 +191,10 @@ what is in the way.
 A block with an inherited sample time gets the one of its input signals, or of the blocks that use its output. Behind a continuous
 signal, it depends on the solver settings and on all other sample times of the model. The report then tells the value; set it in
 Simulink if you need another. If the file does not determine the sample time, the block becomes an empty subsystem.
+
+Blocks such as `Gain` or `Product` run all the time here. If one has a sample time of its own in Simulink, the importer puts a
+`ZeroOrderHold` with that period at its output, which gives the same results. It leaves the hold out if the inputs of the block change
+only at these times anyway. A `Relay` has a memory, so a hold would not be the same: the report then names the block.
 
 To check an important model, compare its results with those of Simulink.
 

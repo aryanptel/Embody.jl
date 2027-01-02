@@ -6,7 +6,8 @@ end
 module SimulateTests
 
 using Embody, Test
-using Embody: compile, evaluate_derivatives!
+using Embody: compile, conditions_changed!, evaluate_derivatives!, run_events!, set_due!, set_held_states!,
+              update_states!, BlockList, run_list!, make_groups!, GROUP_SIZE, PASSES_BEFORE_GROUPS
 
 function build(blocks, connections)
     model = Model("test")
@@ -175,6 +176,114 @@ end
         bytes(dx, compiled, x)
         @test bytes(dx, compiled, x) == 0
     end
+end
+
+# A block that stores the last time of a completed step, by a method for a group of blocks.
+abstract type Remembering <: AbstractBlock end
+struct LastTime <: Remembering end
+Embody.outports(::LastTime) = (Port(:out),)
+Embody.initial_discrete(::LastTime) = [0.0]
+Embody.outputs!(y, ::LastTime, x, z, u, t) = (y[1][] = z[1]; nothing)
+Embody.accept!(z, ::Remembering, x, u, t) = (z[1] = t; nothing)
+
+@testset "only blocks that have something to do are called in a step" begin
+    model = build(
+        ["w" => Sine(), "x" => Integrator(0; lower = -1, upper = 1), "free" => Integrator(), "r" => Relay(0.5, -0.5),
+            "s" => Switch(), "l" => Logic("not"), "c" => Compare(">"), "h" => ZeroOrderHold(0.1),
+            "d" => TimeDelay(0.1), "last" => LastTime()],
+        ["w.out" => "x.in", "x.out" => "free.in", "w.out" => "r.in", "w.out" => "s.in1", "x.out" => "s.control",
+            "r.out" => "s.in2", "r.out" => "l.in1", "w.out" => "c.in1", "x.out" => "c.in2", "s.out" => "h.in", "w.out" => "d.in"])
+    compiled = compile(model)
+    names(runners) = Set(compiled.names[findfirst(==(runner), compiled.runners)] for runner in runners)
+    @test names(compiled.limited) == Set(["x"])
+    @test names(compiled.moving.runners) == Set(["x", "free", "r"])
+    @test names(compiled.sampled) == Set(["h"])
+    @test names(compiled.accepting) == Set(["d", "last"])
+    @test issubset(["x", "r", "s"], names(compiled.watchers.runners))
+
+    # The time of the last step but one, as the output is computed before the step is completed.
+    result = simulate(build(["last" => LastTime()], []); stop = 1, method = "euler", step = 0.25)
+    @test result["last.out"][end] == 0.75
+
+    # None of the rest of a step allocates memory either.
+    dx, x = zero(compiled.x), copy(compiled.x)
+    function step!(t)
+        conditions_changed!(compiled, x, t)
+        set_held_states!(compiled, x)
+        evaluate_derivatives!(dx, compiled, x, t; trying = true, hold = true)
+        set_due!(compiled, 0)
+        conditions_changed!(compiled, x, t, :decide)
+        run_events!(compiled)
+        update_states!(compiled)
+        set_due!(compiled, nothing)
+    end
+    bytes(t) = @allocated step!(t)
+    foreach(bytes, (0.1, 4.1, 0.1, 4.1))     # compile everything first
+    @test bytes(0.1) == 0
+    @test bytes(4.1) == 0       # with events
+end
+
+# Use one compiled function for many blocks, as a long run does after a while.
+function group!(compiled)
+    foreach(make_groups!, [compiled.parts; compiled.watchers; compiled.moving])
+    return compiled
+end
+
+@testset "blocks are called in order, also in groups" begin
+    called = Int[]
+    call!(k::Int, by) = push!(called, k * by)
+    call!(k::Float64, by) = push!(called, Int(k) * by)
+    numbers = Any[isodd(k) ? k : Float64(k) for k in 1:(2GROUP_SIZE + 3)]
+    list = BlockList(numbers)
+    run_list!(call!, list, 2)
+    @test isempty(list.groups) && called == 2:2:(4GROUP_SIZE + 6)
+    make_groups!(list)
+    @test length(list.groups) == 3
+    empty!(called)
+    run_list!(call!, list, 3)
+    @test called == 3:3:(6GROUP_SIZE + 9)
+
+    # Groups come by themselves, but not in a short run.
+    list, count = BlockList(Any[1, 2.0]), Ref(0)
+    foreach(_ -> run_list!(_ -> count[] += 1, list), 1:(PASSES_BEFORE_GROUPS - 1))
+    @test isempty(list.groups)
+    foreach(_ -> run_list!(_ -> count[] += 1, list), 1:2)
+    @test length(list.groups) == 1 && count[] == 2 * (PASSES_BEFORE_GROUPS + 1)
+
+    empty = BlockList(Any[])
+    foreach(_ -> run_list!(call!, empty, 1), 1:(PASSES_BEFORE_GROUPS + 1))
+    @test isempty(empty) && isempty(empty.groups)
+end
+
+@testset "groups give the same results" begin
+    # With an algebraic loop, so that there are blocks before and after it.
+    model = build(
+        ["w" => Sine(; frequency = 3), "x" => Integrator(0; lower = -0.2, upper = 0.2), "sum" => Sum("+-"), "half" => Gain(0.5),
+            "r" => Relay(0.1, -0.1), "h" => ZeroOrderHold(0.1), "d" => TimeDelay(0.1), "lag" => TransferFunction([1], [1, 1]),
+            "k" => Constant(1), "s" => Switch()],
+        ["w.out" => "x.in", "x.out" => "sum.in1", "half.out" => "sum.in2", "sum.out" => "half.in", "sum.out" => "r.in",
+            "r.out" => "h.in", "h.out" => "d.in", "d.out" => "lag.in", "k.out" => "s.in1", "lag.out" => "s.in2", "x.out" => "s.control"])
+    plain, grouped = compile(model), group!(compile(model))
+    @test length(plain.loops) == 1 && length(plain.parts) == 2
+    @test sum(part -> length(part.runners), plain.parts) == length(model.blocks) - 2
+    for t in (0.0, 0.3, 1.0), x in (0.1, -0.15)
+        results = map((plain, grouped)) do compiled
+            dx, states = zero(compiled.x), fill(x, length(compiled.x))
+            evaluate_derivatives!(dx, compiled, states, t)
+            (dx, conditions_changed!(compiled, states, t), copy(compiled.on), copy(compiled.signals))
+        end
+        @test isequal(results[1], results[2])
+    end
+    bytes(dx, compiled, x, t) = @allocated (evaluate_derivatives!(dx, compiled, x, t); conditions_changed!(compiled, x, t))
+    dx, x = zero(grouped.x), copy(grouped.x)
+    bytes(dx, grouped, x, 0.1)
+    @test bytes(dx, grouped, x, 0.2) == 0
+
+    # A run that is long enough to change to groups on the way.
+    steps = PASSES_BEFORE_GROUPS ÷ 4 + 1000     # of four evaluations each
+    wave = simulate(build(["v" => Integrator(1), "x" => Integrator(), "k" => Gain(-1)],
+            ["v.out" => "x.in", "x.out" => "k.in", "k.out" => "v.in"]); stop = steps * 1e-3, method = "rk4", step = 1e-3)
+    @test wave["x.out"]≈sin.(wave.time) atol=1e-10
 end
 
 end

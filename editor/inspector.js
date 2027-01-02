@@ -1,6 +1,6 @@
 // The panel on the right: settings of the selected block, or of the model.
 import { byId, control, html } from "./dom.js";
-import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, isUsed, nameSignal, place, problemWithName, rename, renameInFormulas, setBends, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
+import { allBlocks, app, changeSettings, edit, enter, findBlock, fullName, isReference, isSubsystem, isUsed, nameSignal, origin, place, problemWithName, rename, renameInFormulas, setBends, shortName, signalName, typeOf, usedFromWorkspace, usesOfVariables } from "./model.js";
 import { POINT_TYPES, pointChoice, setPoint } from "./points.js";
 import { canBeLong, formatValue, NAME, parseValue, placeholder } from "./values.js";
 
@@ -65,8 +65,8 @@ const hasSize = block => ["width", "height"].some(key => key in place(block.name
 function blockPanel(block, messages) {
   const type = typeOf(block);
   return [
-    html("h1", {}, type?.name ?? block.type),
-    html("p", {}, type?.summary ?? "This type of block is not available."),
+    html("h1", { title: block.type }, shortName(block.type)),
+    html("p", {}, type ? type.summary + (type.package ? "." + origin(type) : "") : "This type of block is not available."),
     ...messages.map(m => html("p", { class: "complaint" }, "⚠ " + m)),
     field("Name", null, textBox("name", block.name, name => {
       checkName(name, name !== block.name && findBlock(name));
@@ -75,7 +75,7 @@ function blockPanel(block, messages) {
     isSubsystem(block) && html("button", { onclick: () => { enter([...app.path, block.name]); app.onChange(); } }, "Open"),
     isReference(block) && block.file && html("button", { onclick: () => openReference(block) }, "Open in its own window"),
     isReference(block) && app.place === "unknown" && html("p", {}, "The folder of this model is not known, so its files are looked for in Julia's "
-      + "current folder. To use the folder of the model, open it at the Julia prompt with open_editor(\"path/to/model.toml\")."),
+      + "current folder. To use the folder of the model, open it at the Julia prompt with open_editor(\"path/to/model.yaml\")."),
     ...(type?.settings ?? []).filter(s => isUsed(s, type.settings, other => block[other.name] ?? other.default)).map(s => field(s.label, s.help, textBox("set-" + s.name, formatValue(block[s.name] ?? s.default, s.kind),
       text => { changeSettings(block.name, { [s.name]: parseValue(text, s.kind) }); },
       { options: s.options, tall: canBeLong(s), placeholder: placeholder(s) }))),

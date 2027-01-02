@@ -13,8 +13,9 @@ mutable struct Gate
     first::Bool                     # before its first decision
     before::Bool                    # whether the trigger signal was positive at the last moment
     stopped_s::Float64              # when it last became inactive
+    switched::Bool                  # `active` changed during the evaluation that goes on now
 end
-Gate(runs, resetsStates) = Gate(runs, resetsStates, [], false, false, true, false, 0.0)
+Gate(runs, resetsStates) = Gate(runs, resetsStates, [], false, false, true, false, 0.0, false)
 is_triggered(gate::Gate) = gate.runs in (:rising, :falling, :either)
 
 always_on() = (gate = Gate(:always, false); gate.on =  gate.active = true ; gate)

@@ -222,6 +222,7 @@ function stop_at_turn!(run::VariableRun, limit_s, segmentEnd_s)
     (; compiled, solver) = run
     (isempty(compiled.turners) || solver.opts.force_dtmin || run.repeats >= 4) &&
         return false
+    any(((runner, _),) -> may_turn_now(runner), compiled.turners) || return false
     turn_s = find_turn(run, solver.tprev, limit_s)
     turn_s === nothing && return false
     run.repeats += 1
@@ -333,7 +334,10 @@ function rate_slopes(compiled, seen)
     # Fill `column`, given a small change, or return false if that crosses a switch.
     function compare!(column, t, signedChange)
         evaluate_derivatives!(there, compiled, trial, t)
-        current_conditions(compiled) == on || return false
+        now = current_conditions(compiled)
+        all(compiled.watchers) do (runner, range)
+            view(now, range) == view(on, range) || !conditions_switch(runner.block, runner.z)
+        end || return false
         column .= (there .- here) ./ signedChange
         return true
     end

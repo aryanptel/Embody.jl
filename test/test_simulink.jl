@@ -406,6 +406,14 @@ end
     @test saved["layout"]["Set_point"]["x"] < saved["layout"]["b_1st_gain"]["x"]
     @test simulate(path; stop = 1, parameters = (Kp = 1,))["b_1st_gain_2.out"][end] == 2
 
+    # Low constants in a column stay low, and do not overlap.
+    low(k, top) = block(k, "Constant", "c$k"; Position = "[125, $top, 175, $(top + 16)]")
+    model, _ = import_small(low(1, 42), low(2, 62), low(3, 87), block(4, "Constant", "c4"; Position = "[125, 120, 155, 150]"))
+    save_model(path, model)
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test [places["c$k"]["height"] for k in 1:3] == [20, 20, 20] && !haskey(places["c4"], "height")
+    @test [places["c$k"]["y"] for k in 1:3] == [70, 100, 130]
+
     # All missing variables are named at once, with a block that uses each.
     err = try import_small(block(1, "Constant", "a"; Value = "A1"), block(2, "Constant", "b"; Value = "B1")) catch e e end
     @test err isa ArgumentError && occursin("`A1`, used by block `a`", err.msg) && occursin("`B1`", err.msg)
@@ -476,6 +484,31 @@ end
     # An open input gets 0, as in Simulink.
     model, report = import_small(block(1, "Gain"))
     @test model.names == ["Gain", "Gain_zero"] && occursin("not connected", only(report.notes).message)
+
+    # One constant serves all open inputs. It stands beside them, and not on top of another block.
+    function zeros_of(others...; mirror = "off")
+        sum = block(1, "Sum"; Inputs = "++++", Position = "[400, 100, 430, 160]", BlockMirror = mirror, inside = "<PortCounts in=\"4\" out=\"1\"/>")
+        model, report = import_small(sum, block(2, "Constant", "one"; Position = "[40, 100, 70, 130]"), line(2, "1#in:1"), others...)
+        path = tempname() * ".toml"
+        save_model(path, model)
+        @test count(startswith("Sum_zero"), model.names) == 1 && length(report.notes) == 3
+        @test simulate(model; stop = 1)["Sum.out"][end] == 1
+        file = Embody.TOML.parsefile(path)
+        @test [wire["to"] for wire in file["connections"] if wire["from"] == "Sum_zero.out"] == ["Sum.in2", "Sum.in3", "Sum.in4"]
+        return file["layout"]
+    end
+    places = zeros_of()
+    at, target = places["Sum_zero"], places["Sum"]
+    @test at["height"] == 20 && at["y"] + 10 == target["y"] + 50 && at["x"] == target["x"] - 80      # the middle one of the three
+    at, target = (places = zeros_of(; mirror = "on"); (places["Sum_zero"], places["Sum"]))
+    @test at["flipped"] && at["x"] == target["x"] + 80
+    path = tempname() * ".toml"
+    save_model(path, first(import_small(block(1, "Outport", "long_name"; Position = "[200, 100, 230, 114]"))))
+    places = Embody.TOML.parsefile(path)["layout"]
+    @test places["long_name_zero"]["y"] == places["long_name"]["y"]             # so that the wire is straight
+    places = zeros_of(block(3, "Constant", "in the way"; Position = "[330, 115, 360, 145]"))
+    at, other = places["Sum_zero"], places["in_the_way"]
+    @test at["x"] + 40 <= other["x"] || at["y"] + 20 <= other["y"] || at["y"] >= other["y"] + 40
 end
 
 # The sample times that the importer works out, by the name of each block.

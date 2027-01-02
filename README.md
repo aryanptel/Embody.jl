@@ -155,7 +155,7 @@ The block library can be extended in five ways:
 | Sources | `Constant`, `Step`, `Sine`, `SignalGenerator`, `Noise`, `Clock` |
 | Maths | `Gain`, `Sum`, `Product`, `Abs`, `Sqrt`, `Trigonometry`, `MathFunction`, `MinMax`, `DotProduct`, `CrossProduct` |
 | Control | `PID` (continuous or sampled, with limits and anti-windup) |
-| Limits and logic | `Saturation`, `RateLimiter`, `DeadZone`, `Switch`, `MultiportSwitch`, `Compare`, `Logic`, `DFlipFlop`, `Quantiser`, `Relay`, `Backlash` |
+| Limits and logic | `Saturation`, `RateLimiter`, `DeadZone`, `Switch`, `ManualSwitch`, `MultiportSwitch`, `Compare`, `Logic`, `DFlipFlop`, `Quantiser`, `Relay`, `Backlash` |
 | Tables | `Lookup1D`, `Lookup2D` |
 | Dynamics | `Integrator`, `Derivative`, `TransferFunction`, `StateSpace`, `LowPassFilter`, `TimeDelay` |
 | Sampled | `ZeroOrderHold`, `UnitDelay`, `DiscreteIntegrator`, `DiscreteTransferFunction`, `DiscreteStateSpace` |

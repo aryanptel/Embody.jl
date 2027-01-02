@@ -90,7 +90,7 @@ Common blocks, their connections, positions and subsystems are converted. Always
 | Library blocks: PID Controller, Compare To Constant, Compare To Zero, D Flip-Flop, S-R Flip-Flop, Sample and Hold | Converted. The last two become subsystems |
 | Multiport Switch | Converted, without your own list of numbers (**Specify indices**). A number without an input chooses the last one, where Simulink may stop with an error |
 | MATLAB Function and Interpreted MATLAB Function blocks | Converted if the code has only simple assignments, or if you name a Julia function for it, see [below](#matlab-functions) |
-| Manual Switch | A subsystem. Its constant `position` is 1 for the first input, and 0 for the second |
+| Manual Switch | A `ManualSwitch` in the same position. Double-click it in the editor to change to the other input |
 | Simulation Pace | A constant 0. Tick **Real time** in the editor instead |
 | Other library blocks, masks, enabled and triggered subsystems | Empty subsystem |
 | Simple Stateflow charts | A subsystem, see [below](#state-charts) |

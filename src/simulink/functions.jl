@@ -219,13 +219,10 @@ function convert_matlab_function(c)
     return function_formula(code, c.sizes)
 end
 
-# The switch that is clicked in Simulink is a constant here.
 function convert_manual_switch(c)
     size = size_setting(common_size(c))
     need(c, "CurrentSetting", "0", "1")
-    return small_subsystem([("in1", entry("Inport"; size), 1, 1), ("position", entry("Constant"; value = scalar(c, "CurrentSetting")), 1, 2),
-            ("in2", entry("Inport"; size), 1, 3), ("choose", entry("Switch"; threshold = 0.5, size), 2, 2), ("out", entry("Outport"; size), 3, 2)],
-        ["in1.out" => "choose.in1", "position.out" => "choose.control", "in2.out" => "choose.in2", "choose.out" => "out.in"])
+    return entry("ManualSwitch"; input = is_set(c, "CurrentSetting", "1") ? "in1" : "in2", size)
 end
 
 function convert_pace(c)

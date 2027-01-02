@@ -67,8 +67,9 @@ In the library, the blocks of a package have groups of their own, with the name 
 
 - **Loading a package runs its code**, so load only packages that you trust. The editor never loads one by itself, also not when a model
   needs it.
-- If a package cannot be loaded, the explorer says why. One reason is that two packages have a block of the same name. Only one of them can
-  then be used at a time. Restart Julia to load the other one.
+- If a package cannot be loaded, the explorer says why. Some mistakes need a restart of Julia before another try, and it then says so too.
+- Two packages can have a block of the same name, and a model can use both. Point at a block in the library, or select it in the diagram, to
+  see its package.
 - Julia cannot unload a package. It is there until Julia is closed, and has to be loaded again after that.
 - To use a package in Julia code too, also type `using` and its name at the prompt.
 

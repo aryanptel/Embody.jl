@@ -38,7 +38,7 @@ struct Setting
 end
 
 struct BlockType
-    name::String
+    name::String        # as in model files: `Gain`, or `WaterBlocks.Tank` for a block of a package
     type::Type
     category::String
     summary::String
@@ -64,7 +64,8 @@ Make a type of block available to model files and the editor.
 
 `settings` lists its [`Setting`](@ref)s. `build` creates a block from their
 values, and `values` does the reverse, returning a tuple in the same order.
-A package that defines blocks should call this from its `__init__` function.
+A package that defines blocks should call this from its `__init__` function. Model files then name the block with
+its package, such as `WaterBlocks.Tank`. To use another name than that of the type, give a `name`, without the package.
 
 ```julia
 register_block!(Gain; category = "Maths", summary = "Multiplies by a constant",
@@ -75,16 +76,16 @@ register_block!(Gain; category = "Maths", summary = "Multiplies by a constant",
 function register_block!(
         type::Type{<:AbstractBlock}; category, summary, settings = Setting[],
         build, values, name = string(nameof(type)))
-    k = findfirst(t -> t.name == name, LIBRARY)
-    if k !== nothing
-        other = LIBRARY[k].package
-        throw(ArgumentError("a block type named `$name` is already registered" *
-                            (other === nothing ? "" : ", by the package `$other`")))
-    end
+    occursin('.', name) && throw(ArgumentError("the name of a block type cannot have a dot, as in `$name`"))
     package = home_package(type)
-    push!(LIBRARY, BlockType(name, type, category, summary, settings, build, values, package))
+    fullName = package === nothing ? name : "$package.$name"
+    any(t -> t.name == fullName, LIBRARY) &&
+        throw(ArgumentError("a block type named `$fullName` is already registered"))
+    push!(LIBRARY, BlockType(fullName, type, category, summary, settings, build, values, package))
     return nothing
 end
+
+short_name(type::BlockType) = String(last(split(type.name, '.')))
 
 # The name of the package that a type of block comes from.
 function home_package(type)
@@ -102,8 +103,26 @@ end
 
 function find_block_type(name)
     k = findfirst(t -> t.name == name, LIBRARY)
-    k === nothing && throw(ArgumentError("unknown block type `$name`"))
-    return LIBRARY[k]
+    k === nothing || return LIBRARY[k]
+    throw(ArgumentError("unknown block type `$name`" * advice_on_type(name)))
+end
+
+# What to do about a type that is not there.
+function advice_on_type(name)
+    if !occursin('.', name)
+        # Never guess the package, because the block of another one can have the same name.
+        same = [type.name for type in LIBRARY if short_name(type) == name]
+        isempty(same) && return ""
+        length(same) == 1 && return "; write `$(only(same))` for the block of that package"
+        return "; write one of $(quoted_list(same; limit = length(same))) for the block of that package"
+    end
+    package = first(split(name, '.'))
+    list = describe_packages().packages
+    k = findfirst(entry -> entry.name == package, list)
+    k === nothing && return ": this Julia project has no package `$package` that uses Embody"
+    list[k].state == "loaded" && return ": the package `$package` has no such block"
+    list[k].state == "failed" && return ": the package `$package` could not be loaded; Packages in the editor says why"
+    return ": its package is not loaded; load it with Packages in the editor, or with `using $package`"
 end
 
 function find_block_type(block::Subsystem)

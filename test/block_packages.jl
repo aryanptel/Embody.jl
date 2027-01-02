@@ -4,13 +4,13 @@ using Embody
 
 const EMBODY = Base.PkgId(Embody)
 
-# The code of a block that doubles its input.
-function block_code(name; category, summary, build = "$name()")
+# The code of a block that multiplies its input by 2, or another factor.
+function block_code(name; category, summary, build = "$name()", factor = 2)
     return """
     struct $name <: AbstractBlock end
     Embody.inports(::$name) = (Port(:in),)
     Embody.outports(::$name) = (Port(:out),)
-    Embody.outputs!(y, ::$name, x, z, u, t) = (y[1][] = 2u[1][]; nothing)
+    Embody.outputs!(y, ::$name, x, z, u, t) = (y[1][] = $factor * u[1][]; nothing)
     register_$name() = register_block!($name; category = "$category", summary = "$summary",
         build = () -> $build, values = block -> ())
     """
@@ -21,12 +21,14 @@ const TEST_PACKAGES = Dict(
     "StarBlocks" => block_code("Star"; category = "Stars", summary = "Shines") *
                     block_code("Twice"; category = "Maths", summary = "Doubles a signal") *
                     "__init__() = (register_Star(); register_Twice())",
-    # The second block has the name of one above, so the package fails after its first block. Julia compiles
-    # this one, as most packages.
-    "MoonBlocks" => block_code("Crater"; category = "Moon", summary = "A hole") *
-                    block_code("Twice"; category = "Moon", summary = "Doubles as well") *
-                    "__init__() = (register_Crater(); register_Twice())",
-    "CraterMap" => "using MoonBlocks",
+    # One block has the name of one above, and another that of a block of Embody.
+    "MoonBlocks" => block_code("Twice"; category = "Moon", summary = "Doubles and doubles again", factor = 4) *
+                    block_code("Gain"; category = "Moon", summary = "Gains by the tide") *
+                    "__init__() = (register_Twice(); register_Gain())",
+    # The second call fails, after the package has added a block. Julia compiles this one, as most packages.
+    "CometBlocks" => block_code("Comet"; category = "Comets", summary = "Comes back") *
+                     "__init__() = (register_Comet(); register_Comet())",
+    "CometMap" => "using CometBlocks",
     # Julia compiles this one too, which works once there is a file named `licence`. It takes a while to
     # fail, so that a test can do something in the meantime.
     "BrokenBlocks" => block_code("Mended"; category = "Late", summary = "Works in the end") *
@@ -65,7 +67,7 @@ function with_block_packages(action)
     # Without a compiled copy, a package loads at once.
     function add_module(path, name, code)
         mkpath(dirname(path))
-        start = name == "MoonBlocks" ? "" :
+        start = name == "CometBlocks" ? "" :
                 name == "BrokenBlocks" ?
                 "isfile(joinpath(@__DIR__, \"licence\")) || (sleep(3); error(\"there is no licence\"))" :
                 "__precompile__(false)"
@@ -87,7 +89,7 @@ function with_block_packages(action)
     end
     for (name, code) in TEST_PACKAGES
         name == "PlainPackage" ? add_package(name) :
-        add_package(name; deps = name == "CraterMap" ? ["Embody", "MoonBlocks"] : ["Embody"])
+        add_package(name; deps = name == "CometMap" ? ["Embody", "CometBlocks"] : ["Embody"])
         add_module(joinpath(folder, name, "src", "$name.jl"), name, code)
     end
     add_package(EXTENDED; weakdeps = ["Embody"], extensions = Dict("OrbitExt" => "Embody"))

@@ -1,7 +1,7 @@
 import { call, sayGoodbye } from "./api.js";
 import { byId, html, toast } from "./dom.js";
 import { allBlocks, app, ask, canRedo, canUndo, check, copySelection, deleteSelection, edit, emptyDocument, enter, fetchChanges, flipSelection,
-  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, paste, redo, replaceDocument, setRunProblems, settled, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
+  fullName, groupSelection, isDirty, isReference, isSubsystem, markSaved, moveSelection, origin, paste, redo, replaceDocument, setRunProblems, settled, shortName, showLibrary, snapshot, undo, usedFromWorkspace, wouldLose } from "./model.js";
 import { addAt, addInMiddle, busyWithMouse, cancelGesture, draw, fit, fullSize, onOpenBlock, onOpenEmpty, showValues, zoom } from "./canvas.js";
 import { openAnalysis } from "./analysis.js";
 import { arrangeDiagram } from "./arrange.js";
@@ -111,7 +111,6 @@ function drawProblems() {
 const closedCategories = new Set();      // the ones folded away in the library
 
 const findTypes = wanted => [...app.library.values()].filter(t => isOffered(t) && `${t.name} ${t.summary} ${t.category} ${t.package ?? ""}`.toLowerCase().includes(wanted));
-const origin = type => type.package ? ` From the package ${type.package}.` : "";
 const breakable = name => name.replace(/(?<=[a-z])(?=[A-Z])/g, "\u200b");
 
 function drawLibrary() {
@@ -126,7 +125,7 @@ function drawLibrary() {
       class: "library-item", draggable: "true", title: `${t.summary}. Drag it in, or click to add it.${origin(t)}`,
       ondragstart: event => event.dataTransfer.setData("text/plain", t.name),
       onclick: () => addInMiddle(t.name),
-    }, thumbnail(t), breakable(t.name)))),
+    }, thumbnail(t), breakable(shortName(t.name))))),
   )), types.length === 0 ? html("p", {}, "No blocks match.") : "");
 }
 
@@ -261,12 +260,13 @@ function blockFinder(x, y) {
   const search = html("input", { type: "search", placeholder: "Add a block", "aria-label": "Add a block", spellcheck: "false", autocomplete: "off", oninput: () => list() });
   const add = type => { closeMenu(); addAt(type.name, x, y); byId("canvas").focus({ preventScroll: true }); };
   // The names that begin with what is typed come first, then other names, then descriptions.
-  const rank = (type, wanted) => { const at = type.name.toLowerCase().indexOf(wanted); return at === 0 ? 0 : at > 0 ? 1 : 2; };
+  const rank = (type, wanted) => { const at = shortName(type.name).toLowerCase().indexOf(wanted); return at === 0 ? 0 : at > 0 ? 1 : 2; };
+  const isTwice = type => [...app.library.values()].some(other => other !== type && shortName(other.name) === shortName(type.name));
   const matches = () => {
     const wanted = search.value.trim().toLowerCase();
     return wanted ? findTypes(wanted).sort((a, b) => rank(a, wanted) - rank(b, wanted)).slice(0, MOST) : [];
   };
-  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: `${type.summary}.${origin(type)}`, onclick: () => add(type) }, thumbnail(type), type.name)),
+  const list = () => found.replaceChildren(...matches().map(type => html("button", { type: "button", role: "menuitem", title: `${type.summary}.${origin(type)}`, onclick: () => add(type) }, thumbnail(type), shortName(type.name), isTwice(type) && html("small", {}, type.package ?? ""))),
     search.value.trim() && matches().length === 0 ? html("div", { class: "menu-title" }, "No blocks match.") : "");
   return html("form", { onsubmit: event => { event.preventDefault(); if (matches().length) add(matches()[0]); } }, search, found);
 }
